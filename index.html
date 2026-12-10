@@ -329,15 +329,30 @@ function card(item, quantity) {
   const front = element("div");
   const back = element("div", item.description_it || "Nessuna descrizione.");
   back.classList.add("hidden");
-  if (item.image_url) {
-    const img = document.createElement("img");
-    try {
-      const url = new URL(item.image_url, location.href);
-      if (url.protocol === "https:") img.src = url.href;
-    } catch {}
-    img.alt = item.name_it;
-    front.append(img);
+
+if (item.image_url) {
+  const img = document.createElement("img");
+
+  img.alt = item.name_it;
+  img.loading = "lazy";
+  front.append(img);
+
+  if (item.image_url.startsWith("https://")) {
+    img.src = item.image_url;
+  } else {
+    db.storage
+      .from("ds1-icons")
+      .createSignedUrl(item.image_url, 3600)
+      .then(({ data, error }) => {
+        if (!error && data) {
+          img.src = data.signedUrl;
+        } else {
+          console.error("Errore immagine:", error);
+        }
+      });
   }
+}
+
   front.append(element("p", item.category));
   const stats = element("div", undefined, "stats");
   for (const [label, value] of [
