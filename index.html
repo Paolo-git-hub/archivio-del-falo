@@ -1,0 +1,441 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archivio del Falò</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  color-scheme: dark;
+  --gold: #c5a36b;
+  --bg: #141412;
+  --panel: #22221e;
+  --border: #514637;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: #e5dfd3;
+  font-family: Georgia, serif;
+}
+header {
+  padding: 28px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+h1, h2, h3 { color: var(--gold); }
+h1 { letter-spacing: 4px; }
+main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 24px;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  margin-bottom: 20px;
+}
+input, select, textarea, button {
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #191916;
+  color: #e5dfd3;
+}
+input, select, textarea {
+  width: 100%;
+  margin-bottom: 10px;
+}
+button {
+  cursor: pointer;
+  color: var(--gold);
+}
+button:hover { background: #393126; }
+nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fill, minmax(210px, 1fr));
+  gap: 16px;
+}
+.item {
+  background: var(--panel);
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 16px;
+  text-align: center;
+  min-height: 310px;
+}
+.item img {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+}
+.stats {
+  display: flex;
+  justify-content: space-around;
+  margin: 15px 0;
+}
+.stats strong {
+  display: block;
+  color: var(--gold);
+  font-size: 24px;
+}
+.hidden { display: none !important; }
+#message {
+  white-space: pre-wrap;
+  color: var(--gold);
+}
+#login { max-width: 420px; margin: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ARCHIVIO DEL FALÒ</h1>
+  <p>Dark Souls — RPG Companion</p>
+</header>
+
+<main>
+  <p id="message"></p>
+
+  <section id="login" class="panel">
+    <h2>Accedi al Falò</h2>
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Accedi</button>
+  </section>
+
+  <section id="app" class="hidden">
+    <nav>
+      <button onclick="showCatalog()">Compendio</button>
+      <button onclick="showCharacters()">Personaggi</button>
+      <button onclick="showInventory()">Inventario</button>
+      <button onclick="logout()">Esci</button>
+    </nav>
+
+    <div class="panel">
+      <label>Campagna</label>
+      <select id="campaign" onchange="selectCampaign()"></select>
+      <input id="campaignName" placeholder="Nome nuova campagna">
+      <button onclick="createCampaign()">Crea campagna</button>
+    </div>
+
+    <section id="catalog">
+      <h2>Compendio degli oggetti</h2>
+      <input id="search" placeholder="Cerca oggetto..."
+             oninput="renderItems()">
+      <select id="filter" onchange="renderItems()">
+        <option value="">Tutte le categorie</option>
+        <option>Armature</option>
+        <option>Armi</option>
+        <option>Scudi</option>
+        <option>Anelli</option>
+        <option>Consumabili</option>
+        <option>Incantesimi</option>
+        <option>Oggetti chiave</option>
+      </select>
+      <div id="editor" class="panel hidden">
+        <h3>Nuovo oggetto</h3>
+        <input id="itemName" placeholder="Nome italiano">
+        <input id="itemEnglish" placeholder="Nome inglese">
+        <select id="category">
+          <option>Armature</option>
+          <option>Armi</option>
+          <option>Scudi</option>
+          <option>Anelli</option>
+          <option>Consumabili</option>
+          <option>Incantesimi</option>
+          <option>Oggetti chiave</option>
+        </select>
+        <input id="setName" placeholder="Set di appartenenza">
+        <input id="imageUrl" placeholder="URL immagine">
+        <textarea id="description" placeholder="Descrizione"></textarea>
+        <label>Difesa fisica</label>
+        <input id="physical" type="number" value="0">
+        <label>Difesa arcana</label>
+        <input id="arcane" type="number" value="0">
+        <label>Peso</label>
+        <input id="weight" type="number" value="0">
+        <button onclick="createItem()">Salva oggetto</button>
+      </div>
+      <div id="items" class="grid"></div>
+    </section>
+
+    <section id="characters" class="hidden">
+      <h2>Personaggi</h2>
+      <div id="characterEditor" class="panel hidden">
+        <input id="characterName" placeholder="Nome personaggio">
+        <input id="characterClass" placeholder="Classe">
+        <input id="ownerId" placeholder="UID giocatore (vuoto = Master)">
+        <button onclick="createCharacter()">Crea personaggio</button>
+      </div>
+      <div id="characterList"></div>
+    </section>
+
+    <section id="inventory" class="hidden">
+      <h2>Inventario</h2>
+      <select id="characterSelect" onchange="loadInventory()"></select>
+      <div id="lootEditor" class="panel hidden">
+        <select id="lootItem"></select>
+        <input id="quantity" type="number" min="1" value="1">
+        <button onclick="assignItem()">Assegna oggetto</button>
+      </div>
+      <div id="inventoryList" class="grid"></div>
+    </section>
+  </section>
+</main>
+
+<script>
+const db = supabase.createClient(
+  "https://kbhtogkwuzovpsqstzbp.supabase.co",
+  "sb_publishable_mg0OePixhe5o1nyp7_sNHA_zPJX-Sjf"
+);
+
+const $ = id => document.getElementById(id);
+let user, campaign, master = false;
+let campaigns = [], items = [], characters = [];
+
+function message(text) {
+  $("message").textContent = text || "";
+}
+function check(result) {
+  if (result.error) {
+    message(result.error.message);
+    return false;
+  }
+  message("");
+  return true;
+}
+function toggle(id, visible) {
+  $(id).classList.toggle("hidden", !visible);
+}
+function options(id, rows, label) {
+  $(id).replaceChildren();
+  rows.forEach(row => {
+    const option = new Option(label(row), row.id);
+    $(id).add(option);
+  });
+}
+async function login() {
+  const result = await db.auth.signInWithPassword({
+    email: $("email").value,
+    password: $("password").value
+  });
+  if (check(result)) await init();
+}
+async function logout() {
+  await db.auth.signOut();
+  location.reload();
+}
+async function init() {
+  const { data } = await db.auth.getSession();
+  user = data.session?.user;
+  toggle("login", !user);
+  toggle("app", !!user);
+  if (user) await loadCampaigns();
+}
+async function loadCampaigns() {
+  const result = await db.from("campaigns").select("*");
+  if (!check(result)) return;
+  campaigns = result.data;
+  options("campaign", campaigns, c => c.name);
+  await selectCampaign();
+}
+async function createCampaign() {
+  const name = $("campaignName").value.trim();
+  if (!name) return message("Inserisci un nome.");
+  const result = await db.from("campaigns").insert({
+    name, master_id: user.id
+  });
+  if (check(result)) await loadCampaigns();
+}
+async function selectCampaign() {
+  campaign = campaigns.find(c => c.id === $("campaign").value);
+  master = campaign?.master_id === user.id;
+  toggle("editor", master);
+  toggle("characterEditor", master);
+  toggle("lootEditor", master);
+  items = [];
+  characters = [];
+  if (campaign) {
+    await loadItems();
+    await loadCharacters();
+  }
+  renderItems();
+}
+async function loadItems() {
+  const result = await db.from("items").select("*")
+    .eq("campaign_id", campaign.id)
+    .order("name_it");
+  if (!check(result)) return;
+  items = result.data;
+  options("lootItem", items, i => i.name_it);
+  renderItems();
+}
+async function createItem() {
+  const name = $("itemName").value.trim();
+  if (!name) return message("Inserisci il nome.");
+  const result = await db.from("items").insert({
+    campaign_id: campaign.id,
+    name_it: name,
+    name_en: $("itemEnglish").value,
+    category: $("category").value,
+    set_name: $("setName").value,
+    image_url: $("imageUrl").value,
+    description_it: $("description").value,
+    physical_defense: Math.round(Number($("physical").value)),
+    arcane_defense: Math.round(Number($("arcane").value)),
+    weight: Math.round(Number($("weight").value))
+  });
+  if (check(result)) await loadItems();
+}
+function element(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function card(item, quantity) {
+  const box = element("article", undefined, "item");
+  box.append(element("h3", item.name_it));
+  const front = element("div");
+  const back = element("div", item.description_it || "Nessuna descrizione.");
+  back.classList.add("hidden");
+  if (item.image_url) {
+    const img = document.createElement("img");
+    try {
+      const url = new URL(item.image_url, location.href);
+      if (url.protocol === "https:") img.src = url.href;
+    } catch {}
+    img.alt = item.name_it;
+    front.append(img);
+  }
+  front.append(element("p", item.category));
+  const stats = element("div", undefined, "stats");
+  for (const [label, value] of [
+    ["DIF", item.physical_defense],
+    ["ARC", item.arcane_defense],
+    ["PESO", item.weight]
+  ]) {
+    const stat = element("div", label);
+    stat.append(element("strong", value ?? 0));
+    stats.append(stat);
+  }
+  front.append(stats);
+  if (quantity !== undefined) {
+    front.append(element("p", "Quantità: " + quantity));
+  }
+  const flip = element("button", "Gira carta");
+  flip.onclick = () => {
+    front.classList.toggle("hidden");
+    back.classList.toggle("hidden");
+  };
+  box.append(front, back, flip);
+  return box;
+}
+function renderItems() {
+  const query = $("search").value.toLowerCase();
+  const category = $("filter").value;
+  $("items").replaceChildren();
+  items.filter(i =>
+    (!category || i.category === category) &&
+    ((i.name_it || "") + " " + (i.name_en || ""))
+      .toLowerCase().includes(query)
+  ).forEach(i => $("items").append(card(i)));
+}
+async function loadCharacters() {
+  const result = await db.from("characters").select("*")
+    .eq("campaign_id", campaign.id);
+  if (!check(result)) return;
+  characters = result.data;
+  options("characterSelect", characters, c => c.name);
+  $("characterList").replaceChildren();
+  characters.forEach(c => {
+    const box = element("div", undefined, "panel");
+    box.append(element("h3", c.name));
+    box.append(element("p",
+      (c.class || "") + " · Livello " + c.level));
+    box.append(element("p", "Anime: " + c.souls));
+    $("characterList").append(box);
+  });
+}
+async function createCharacter() {
+  const name = $("characterName").value.trim();
+  if (!name) return message("Inserisci un nome.");
+  const owner = $("ownerId").value.trim() || user.id;
+  if (owner !== user.id) {
+    const member = await db.from("campaign_members").upsert({
+      campaign_id: campaign.id,
+      user_id: owner
+    }, { onConflict: "campaign_id,user_id" });
+    if (!check(member)) return;
+  }
+  const result = await db.from("characters").insert({
+    campaign_id: campaign.id,
+    owner_id: owner,
+    name,
+    class: $("characterClass").value
+  });
+  if (check(result)) await loadCharacters();
+}
+async function loadInventory() {
+  $("inventoryList").replaceChildren();
+  const id = $("characterSelect").value;
+  if (!id) return;
+  const result = await db.from("inventory")
+    .select("*, items(*)").eq("character_id", id);
+  if (!check(result)) return;
+  result.data.forEach(row => {
+    if (row.items) {
+      $("inventoryList").append(card(row.items, row.quantity));
+    }
+  });
+}
+async function assignItem() {
+  const character_id = $("characterSelect").value;
+  const item_id = $("lootItem").value;
+  const quantity = Number($("quantity").value);
+  if (!character_id || !item_id ||
+      !Number.isInteger(quantity) || quantity < 1)
+    return message("Seleziona personaggio, oggetto e quantità.");
+  const existing = await db.from("inventory").select("*")
+    .eq("character_id", character_id)
+    .eq("item_id", item_id)
+    .eq("upgrade_level", 0).maybeSingle();
+  if (!check(existing)) return;
+  const result = existing.data
+    ? await db.from("inventory").update({
+        quantity: existing.data.quantity + quantity
+      }).eq("id", existing.data.id)
+    : await db.from("inventory").insert({
+        character_id, item_id, quantity,
+        campaign_id: campaign.id
+      });
+  if (check(result)) await loadInventory();
+}
+function showPage(id) {
+  ["catalog", "characters", "inventory"]
+    .forEach(p => toggle(p, p === id));
+}
+function showCatalog() { showPage("catalog"); }
+function showCharacters() { showPage("characters"); }
+function showInventory() {
+  showPage("inventory");
+  loadInventory();
+}
+init();
+</script>
+</body>
+</html>
