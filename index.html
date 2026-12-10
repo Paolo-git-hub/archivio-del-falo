@@ -147,6 +147,22 @@ nav {
         <option>Oggetti chiave</option>
       </select>
       <div id="editor" class="panel hidden">
+        
+        <h3>Importazione compendio DS1</h3>
+
+        <input id="importFile" type="file" accept=".json">
+
+        <button onclick="importCompendium()">
+        Importa catalogo JSON
+        </button>
+
+        <progress id="importProgress" value="0" max="100"
+                style="width:100%"></progress>
+
+        <p id="importStatus"></p>
+
+        <hr>
+
         <h3>Nuovo oggetto</h3>
         <input id="itemName" placeholder="Nome italiano">
         <input id="itemEnglish" placeholder="Nome inglese">
@@ -435,6 +451,93 @@ function showInventory() {
   showPage("inventory");
   loadInventory();
 }
+  
+async function importCompendium() {
+  if (!master || !campaign) {
+    return message("Operazione riservata al Master.");
+  }
+
+  const file = $("importFile").files[0];
+
+  if (!file) {
+    return message("Seleziona un file JSON.");
+  }
+
+  const status = $("importStatus");
+  const progress = $("importProgress");
+
+  try {
+    const source = JSON.parse(await file.text());
+
+    if (!Array.isArray(source) || !source.length) {
+      throw new Error("Catalogo JSON non valido.");
+    }
+
+    const rows = source.map(item => {
+      if (!item.source_id || !item.name_en) {
+        throw new Error("Oggetto privo di ID o nome.");
+      }
+
+      return {
+        campaign_id: campaign.id,
+        source_id: item.source_id,
+        name_it: item.name_it || item.name_en,
+        name_en: item.name_en,
+        category: item.category === "Oggetti"
+          ? "Consumabili" : item.category,
+        description_it: item.description_it,
+        description_en: item.description_en,
+        image_url: null,
+        physical_defense: item.physical_defense,
+        arcane_defense: item.arcane_defense,
+        physical_damage: item.physical_damage,
+        arcane_damage: item.arcane_damage,
+        weight: item.weight,
+        original_stats: item.original_stats || {},
+        custom_stats: item.custom_stats || {}
+      };
+    });
+
+    if (!confirm(
+      "Importare " + rows.length + " oggetti?"
+    )) return;
+
+    const batchSize = 50;
+    progress.max = rows.length;
+    progress.value = 0;
+
+    for (let i = 0; i < rows.length; i += batchSize) {
+      const batch = rows.slice(i, i + batchSize);
+
+      const result = await db.from("items").upsert(
+        batch,
+        {
+          onConflict: "campaign_id,source_id",
+          ignoreDuplicates: true
+        }
+      );
+
+      if (result.error) {
+        throw new Error(result.error.message);
+      }
+
+      progress.value = Math.min(
+        i + batchSize, rows.length
+      );
+
+      status.textContent =
+        progress.value + " / " + rows.length +
+        " oggetti elaborati";
+    }
+
+    status.textContent = "Importazione completata!";
+    await loadItems();
+
+  } catch (error) {
+    status.textContent = "Errore: " + error.message;
+  }
+}
+
 init();
 </script>
 </body>
