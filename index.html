@@ -98,6 +98,13 @@ nav {
   color: var(--gold);
 }
 #login { max-width: 420px; margin: auto; }
+
+.item {display:flex;flex-direction:column;gap:8px;background:linear-gradient(145deg,#292a23,#151813);border:1px solid #a68a55;box-shadow:inset 0 0 0 4px #171914;}
+.item h3{min-height:3em;margin:8px 0;display:grid;place-items:center;}
+.item > div:not(.hidden){flex:1;white-space:pre-wrap;overflow-wrap:anywhere;}
+.item img{display:block;margin:12px auto;width:100%;height:160px;object-fit:contain;}
+.item small{color:#aaa;}.item button{margin:0;}.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0;flex-wrap:wrap;}
+@media print{body *{visibility:hidden!important}.printTarget,.printTarget *{visibility:visible!important}.printTarget{position:absolute;top:0;left:0;width:63mm;background:white;color:black;box-shadow:none}.printTarget button{display:none}.printTarget .hidden{display:block!important}.printTarget h3{color:black}}
 </style>
 </head>
 <body>
@@ -135,8 +142,8 @@ nav {
     <section id="catalog">
       <h2>Compendio degli oggetti</h2>
       <input id="search" placeholder="Cerca oggetto..."
-             oninput="renderItems()">
-      <select id="filter" onchange="renderItems()">
+             oninput="page=0; renderItems()">
+      <select id="filter" onchange="page=0; renderItems()">
         <option value="">Tutte le categorie</option>
         <option>Armature</option>
         <option>Armi</option>
@@ -163,7 +170,7 @@ nav {
 
         <hr>
 
-        <h3>Nuovo oggetto</h3>
+        <h3 id="editorTitle">Nuovo oggetto</h3>
         <input id="itemName" placeholder="Nome italiano">
         <input id="itemEnglish" placeholder="Nome inglese">
         <select id="category">
@@ -179,14 +186,18 @@ nav {
         <input id="imageUrl" placeholder="URL immagine">
         <textarea id="description" placeholder="Descrizione"></textarea>
         <label>Difesa fisica</label>
-        <input id="physical" type="number" value="0">
+        <input id="physical" type="number" step="1" min="0">
         <label>Difesa arcana</label>
-        <input id="arcane" type="number" value="0">
+        <input id="arcane" type="number" step="1" min="0">
         <label>Peso</label>
-        <input id="weight" type="number" value="0">
-        <button onclick="createItem()">Salva oggetto</button>
+        <input id="weight" type="number" step="1" min="0">
+        <label>Danno fisico</label><input id="damage" type="number" min="0" step="1">
+<label>Danno arcano</label><input id="magicDamage" type="number" min="0" step="1">
+<button onclick="createItem()">Salva oggetto</button> <button onclick="resetEditor()">Annulla modifica</button>
       </div>
+      <select id="setFilter" onchange="page=0; renderItems()"><option value="">Tutti i set</option></select>
       <div id="items" class="grid"></div>
+      <div class="pager"><button onclick="changePage(-1)">Precedente</button><span id="pageInfo"></span><button onclick="changePage(1)">Successiva</button></div>
     </section>
 
     <section id="characters" class="hidden">
@@ -222,6 +233,31 @@ const db = supabase.createClient(
 const $ = id => document.getElementById(id);
 let user, campaign, master = false;
 let campaigns = [], items = [], characters = [];
+let page=0, editing=null;
+const signedCache=new Map();
+const observer=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){observer.unobserve(e.target); resolveImage(e.target);}}},{rootMargin:'150px'});
+async function resolveImage(img){
+ const path=img.dataset.path;
+ if(!path || !img.isConnected)return;
+ try {
+ if(path.startsWith('https://')){img.src=path;return;}
+ let cached=signedCache.get(path);
+ if(!cached || cached.until<Date.now()){
+ const promise=db.storage.from('ds1-icons').createSignedUrl(path,3600).then(({data,error})=>{if(error)throw error;return data.signedUrl;});
+ cached={promise,until:Date.now()+3300000};signedCache.set(path,cached);
+ }
+ img.src=await cached.promise;
+ }catch(e){signedCache.delete(path);img.alt='Immagine non disponibile';console.warn(path,e);}
+}
+function changePage(delta){page+=delta;renderItems();$('items').scrollIntoView({block:'start'});}
+function editItem(item){
+ if(!master)return; editing=item.id;
+ for(const [id,key] of Object.entries({itemName:'name_it',itemEnglish:'name_en',category:'category',setName:'set_name',imageUrl:'image_url',description:'description_it',physical:'physical_defense',arcane:'arcane_defense',weight:'weight',damage:'physical_damage',magicDamage:'arcane_damage'})) $(id).value=item[key]??'';
+ $('editorTitle').textContent='Modifica oggetto';$('editor').scrollIntoView();
+}
+function resetEditor(){editing=null;$('editorTitle').textContent='Nuovo oggetto';for(const id of ['itemName','itemEnglish','setName','imageUrl','description','physical','arcane','weight','damage','magicDamage'])$(id).value='';}
+function numberField(id){return $(id).value.trim()===''?null:Math.round(Number($(id).value));}
+
 
 function message(text) {
   $("message").textContent = text || "";
@@ -285,6 +321,7 @@ async function selectCampaign() {
   toggle("lootEditor", master);
   items = [];
   characters = [];
+  page=0; resetEditor(); signedCache.clear(); $("inventoryList").replaceChildren();
   if (campaign) {
     await loadItems();
     await loadCharacters();
@@ -297,25 +334,21 @@ async function loadItems() {
     .order("name_it");
   if (!check(result)) return;
   items = result.data;
+  const oldSet=$('setFilter').value;
+  $('setFilter').replaceChildren(new Option('Tutti i set',''));
+  [...new Set(items.map(i=>i.set_name).filter(Boolean))].sort().forEach(x=>$('setFilter').add(new Option(x,x)));
+  if([...$('setFilter').options].some(o=>o.value===oldSet))$('setFilter').value=oldSet;
   options("lootItem", items, i => i.name_it);
   renderItems();
 }
 async function createItem() {
   const name = $("itemName").value.trim();
   if (!name) return message("Inserisci il nome.");
-  const result = await db.from("items").insert({
-    campaign_id: campaign.id,
-    name_it: name,
-    name_en: $("itemEnglish").value,
-    category: $("category").value,
-    set_name: $("setName").value,
-    image_url: $("imageUrl").value,
-    description_it: $("description").value,
-    physical_defense: Math.round(Number($("physical").value)),
-    arcane_defense: Math.round(Number($("arcane").value)),
-    weight: Math.round(Number($("weight").value))
-  });
-  if (check(result)) await loadItems();
+  if(!master || !campaign)return;
+  const payload={campaign_id:campaign.id,name_it:name,name_en:$('itemEnglish').value,category:$('category').value,set_name:$('setName').value,image_url:$('imageUrl').value||null,description_it:$('description').value,physical_defense:numberField('physical'),arcane_defense:numberField('arcane'),weight:numberField('weight'),physical_damage:numberField('damage'),arcane_damage:numberField('magicDamage')};
+  const result=editing?await db.from('items').update(payload).eq('id',editing).eq('campaign_id',campaign.id).select('id'):await db.from('items').insert(payload).select('id');
+  if(check(result)){if(!result.data?.length)return message('Nessun oggetto salvato.');resetEditor();await loadItems();}
+
 }
 function element(tag, text, cls) {
   const e = document.createElement(tag);
@@ -330,38 +363,19 @@ function card(item, quantity) {
   const back = element("div", item.description_it || "Nessuna descrizione.");
   back.classList.add("hidden");
 
-if (item.image_url) {
-  const img = document.createElement("img");
-
-  img.alt = item.name_it;
-  img.loading = "lazy";
-  front.append(img);
-
-  if (item.image_url.startsWith("https://")) {
-    img.src = item.image_url;
-  } else {
-    db.storage
-      .from("ds1-icons")
-      .createSignedUrl(item.image_url, 3600)
-      .then(({ data, error }) => {
-        if (!error && data) {
-          img.src = data.signedUrl;
-        } else {
-          console.error("Errore immagine:", error);
-        }
-      });
-  }
-}
-
+  const img=document.createElement('img');img.alt=item.name_it;img.loading='lazy';front.append(img);
+  if(item.image_url){img.dataset.path=item.image_url;observer.observe(img);}else{img.alt='Nessuna immagine';}
+  img.onerror=()=>{img.alt='Immagine non disponibile';};
+  front.prepend(element('small',item.name_en||''));
   front.append(element("p", item.category));
   const stats = element("div", undefined, "stats");
   for (const [label, value] of [
-    ["DIF", item.physical_defense],
-    ["ARC", item.arcane_defense],
+    [item.category==="Armi"?"DAN":"DIF", item.category==="Armi"?item.physical_damage:item.physical_defense],
+    ["ARC", item.category==="Armi"?item.arcane_damage:item.arcane_defense],
     ["PESO", item.weight]
   ]) {
     const stat = element("div", label);
-    stat.append(element("strong", value ?? 0));
+    stat.append(element("strong", value ?? "—"));
     stats.append(stat);
   }
   front.append(stats);
@@ -374,17 +388,22 @@ if (item.image_url) {
     back.classList.toggle("hidden");
   };
   box.append(front, back, flip);
+  if(master && quantity===undefined){const edit=element('button','Modifica');edit.onclick=()=>editItem(item);box.append(edit);
+  const add=element('button','Assegna');add.onclick=()=>{showInventory();$('lootItem').value=item.id;};box.append(add);}
+  const print=element('button','Stampa');print.onclick=()=>{box.classList.add('printTarget');window.print();box.classList.remove('printTarget');};box.append(print);
   return box;
 }
 function renderItems() {
   const query = $("search").value.toLowerCase();
   const category = $("filter").value;
-  $("items").replaceChildren();
-  items.filter(i =>
-    (!category || i.category === category) &&
-    ((i.name_it || "") + " " + (i.name_en || ""))
-      .toLowerCase().includes(query)
-  ).forEach(i => $("items").append(card(i)));
+  $('items').querySelectorAll('img').forEach(img=>observer.unobserve(img));
+  $('items').replaceChildren();
+  const set=$('setFilter').value;
+  const filtered=items.filter(i=>(!category||i.category===category)&&(!set||i.set_name===set)&&((i.name_it||'')+' '+(i.name_en||'')).toLowerCase().includes(query));
+  const pages=Math.max(1,Math.ceil(filtered.length/24));page=Math.max(0,Math.min(page,pages-1));
+  filtered.slice(page*24,page*24+24).forEach(i=>$('items').append(card(i)));
+  $('pageInfo').textContent=`Pagina ${page+1}/${pages} · ${filtered.length} oggetti`;
+
 }
 async function loadCharacters() {
   const result = await db.from("characters").select("*")
