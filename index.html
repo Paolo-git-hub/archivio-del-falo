@@ -93,6 +93,34 @@ nav {
   font-size: 24px;
 }
 .hidden { display: none !important; }
+.card-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: left;
+  line-height: 1.55;
+  font-size: 0.96rem;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 14px;
+  margin: 8px 0 14px;
+  background: #191916;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 22px 0 8px;
+}
+.pagination button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+#pageInfo { color: var(--gold); }
 #message {
   white-space: pre-wrap;
   color: var(--gold);
@@ -135,8 +163,8 @@ nav {
     <section id="catalog">
       <h2>Compendio degli oggetti</h2>
       <input id="search" placeholder="Cerca oggetto..."
-             oninput="renderItems()">
-      <select id="filter" onchange="renderItems()">
+             oninput="resetItemPage()">
+      <select id="filter" onchange="resetItemPage()">
         <option value="">Tutte le categorie</option>
         <option>Armature</option>
         <option>Armi</option>
@@ -197,6 +225,11 @@ nav {
         <button onclick="createItem()">Salva oggetto</button>
       </div>
       <div id="items" class="grid"></div>
+      <div id="pagination" class="pagination" aria-label="Paginazione compendio">
+        <button id="prevPage" type="button" onclick="changeItemPage(-1)">Precedente</button>
+        <span id="pageInfo" aria-live="polite"></span>
+        <button id="nextPage" type="button" onclick="changeItemPage(1)">Successiva</button>
+      </div>
     </section>
 
     <section id="characters" class="hidden">
@@ -232,6 +265,8 @@ const db = supabase.createClient(
 const $ = id => document.getElementById(id);
 let user, campaign, master = false;
 let campaigns = [], items = [], characters = [];
+const ITEMS_PER_PAGE = 24;
+let itemPage = 1;
 
 function message(text) {
   $("message").textContent = text || "";
@@ -337,7 +372,7 @@ function card(item, quantity) {
   const box = element("article", undefined, "item");
   box.append(element("h3", item.name_it));
   const front = element("div");
-  const back = element("div", item.description_it || "Nessuna descrizione.");
+  const back = element("div", item.description_it || "Nessuna descrizione.", "card-description");
   back.classList.add("hidden");
 
 if (item.image_url) {
@@ -386,15 +421,37 @@ if (item.image_url) {
   box.append(front, back, flip);
   return box;
 }
+function resetItemPage() {
+  itemPage = 1;
+  renderItems();
+}
+function changeItemPage(delta) {
+  itemPage += delta;
+  renderItems();
+  $("catalog").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 function renderItems() {
-  const query = $("search").value.toLowerCase();
+  const query = $("search").value.trim().toLocaleLowerCase("it");
   const category = $("filter").value;
-  $("items").replaceChildren();
-  items.filter(i =>
+  const filtered = items.filter(i =>
     (!category || i.category === category) &&
     ((i.name_it || "") + " " + (i.name_en || ""))
-      .toLowerCase().includes(query)
-  ).forEach(i => $("items").append(card(i)));
+      .toLocaleLowerCase("it").includes(query)
+  );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  itemPage = Math.min(Math.max(1, itemPage), pageCount);
+  const start = (itemPage - 1) * ITEMS_PER_PAGE;
+  const visible = filtered.slice(start, start + ITEMS_PER_PAGE);
+
+  $("items").replaceChildren();
+  visible.forEach(i => $("items").append(card(i)));
+
+  $("pageInfo").textContent = filtered.length
+    ? `Pagina ${itemPage} di ${pageCount} · ${start + 1}-${Math.min(start + ITEMS_PER_PAGE, filtered.length)} di ${filtered.length} oggetti`
+    : "Nessun oggetto trovato";
+  $("prevPage").disabled = itemPage <= 1;
+  $("nextPage").disabled = itemPage >= pageCount;
+  $("pagination").classList.toggle("hidden", filtered.length <= ITEMS_PER_PAGE);
 }
 async function loadCharacters() {
   const result = await db.from("characters").select("*")
