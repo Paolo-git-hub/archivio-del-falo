@@ -92,6 +92,46 @@ nav {
   color: var(--gold);
   font-size: 24px;
 }
+
+.damage-icons {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -5px 0 12px;
+  min-height: 24px;
+}
+.damage-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold);
+  font-size: 0.78rem;
+  line-height: 1;
+}
+.damage-icon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.damage-icon .icon-fill { fill: currentColor; stroke: none; }
+.effects-row {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+  color: var(--gold);
+  font-size: 0.88rem;
+}
+.effect-badge { display: inline-flex; align-items: center; gap: 5px; }
+.effect-badge svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+
 .hidden { display: none !important; }
 .card-description {
   white-space: pre-wrap;
@@ -368,6 +408,29 @@ function element(tag, text, cls) {
   if (cls) e.className = cls;
   return e;
 }
+function svgIcon(type) {
+  const paths = {
+    slash: '<path d="M5 19L18 4M13 4h5v5"/><path d="M4 20l3-1"/>',
+    thrust: '<path d="M3 18L17 4l4 4L7 22z"/><path d="M17 4l4-1-1 5"/><path d="M3 18l4 4"/>',
+    strike: '<path d="M4 5h16M7 5v5h10V5M12 10v10M8 20h8"/>',
+    magic: '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="M19 16v5M16.5 18.5h5"/>',
+    fire: '<path d="M12 22c4 0 7-3 7-7 0-3-2-5-4-7 0 3-2 4-2 4 0-4-2-7-5-10 1 5-4 7-4 13 0 4 3 7 8 7z"/><path d="M12 22c-2 0-3-2-3-4s2-3 3-5c2 2 3 3 3 5s-1 4-3 4z"/>',
+    lightning: '<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>',
+    bleed: '<path d="M12 2C9 7 5 11 5 15a7 7 0 0014 0c0-4-4-8-7-13z"/><path d="M9 16c.3 1.5 1.2 2.3 2.5 2.5"/>',
+    poison: '<path d="M8 3h8M10 3v5l-5 9a3 3 0 003 4h8a3 3 0 003-4l-5-9V3"/><path d="M8 14h8M10 17h.1M14 17h.1"/>'
+  };
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[type] || ''}</svg>`;
+}
+function addIcon(container, type, label) {
+  const span = element('span', undefined, 'damage-icon');
+  span.innerHTML = svgIcon(type) + `<span>${label}</span>`;
+  container.append(span);
+}
+function formatWeight(value) {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return value ?? 0;
+  return n > 0 && n < 1 ? String(n).replace('.', ',') : String(Math.round(n));
+}
 function card(item, quantity) {
   const box = element("article", undefined, "item");
   box.append(element("h3", item.name_it));
@@ -375,44 +438,66 @@ function card(item, quantity) {
   const back = element("div", item.description_it || "Nessuna descrizione.", "card-description");
   back.classList.add("hidden");
 
-if (item.image_url) {
-  const img = document.createElement("img");
-
-  img.alt = item.name_it;
-  img.loading = "lazy";
-  front.append(img);
-
-  if (item.image_url.startsWith("https://")) {
-    img.src = item.image_url;
-  } else {
-    db.storage
-      .from("ds1-icons")
-      .createSignedUrl(item.image_url, 3600)
-      .then(({ data, error }) => {
-        if (!error && data) {
-          img.src = data.signedUrl;
-        } else {
-          console.error("Errore immagine:", error);
-        }
-      });
+  if (item.image_url) {
+    const img = document.createElement("img");
+    img.alt = item.name_it;
+    img.loading = "lazy";
+    front.append(img);
+    if (item.image_url.startsWith("https://")) {
+      img.src = item.image_url;
+    } else {
+      db.storage.from("ds1-icons").createSignedUrl(item.image_url, 3600)
+        .then(({ data, error }) => {
+          if (!error && data) img.src = data.signedUrl;
+          else console.error("Errore immagine:", error);
+        });
+    }
   }
-}
 
   front.append(element("p", item.category));
+  const isWeapon = ["Armi", "Archi", "Balestre", "Catalizzatori"].includes(item.category);
   const stats = element("div", undefined, "stats");
-  for (const [label, value] of [
-    ["DIF", item.physical_defense],
-    ["ARC", item.arcane_defense],
-    ["PESO", item.weight]
-  ]) {
+  const statValues = isWeapon
+    ? [["DAN", item.physical_damage], ["ARC", item.arcane_damage], ["PESO", formatWeight(item.weight)]]
+    : [["DIF", item.physical_defense], ["ARC", item.arcane_defense], ["PESO", formatWeight(item.weight)]];
+  for (const [label, value] of statValues) {
     const stat = element("div", label);
     stat.append(element("strong", value ?? 0));
     stats.append(stat);
   }
   front.append(stats);
-  if (quantity !== undefined) {
-    front.append(element("p", "Quantità: " + quantity));
+
+  if (isWeapon) {
+    const original = item.original_stats || {};
+    const physicalTypes = original.physical_icon_types || [];
+    const physicalIcons = element("div", undefined, "damage-icons");
+    const physicalMap = { slash: ["slash", "Taglio"], thrust: ["thrust", "Perforante"], strike: ["strike", "Impatto"] };
+    [...new Set(physicalTypes)].forEach(t => {
+      if (physicalMap[t]) addIcon(physicalIcons, ...physicalMap[t]);
+    });
+    if (physicalIcons.childElementCount) front.append(physicalIcons);
+
+    const elementalIcons = element("div", undefined, "damage-icons");
+    if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia");
+    if (Number(original.fire_damage) > 0) addIcon(elementalIcons, "fire", "Fuoco");
+    if (Number(original.lightning_damage) > 0) addIcon(elementalIcons, "lightning", "Fulmine");
+    if (elementalIcons.childElementCount) front.append(elementalIcons);
+
+    const effects = element("div", undefined, "effects-row");
+    if (Number(original.bleed) > 0) {
+      const badge = element("span", undefined, "effect-badge");
+      badge.innerHTML = svgIcon("bleed") + `<span>Sanguinamento ${original.bleed}</span>`;
+      effects.append(badge);
+    }
+    if (Number(original.poison) > 0) {
+      const badge = element("span", undefined, "effect-badge");
+      badge.innerHTML = svgIcon("poison") + `<span>Veleno ${original.poison}</span>`;
+      effects.append(badge);
+    }
+    if (effects.childElementCount) front.append(effects);
   }
+
+  if (quantity !== undefined) front.append(element("p", "Quantità: " + quantity));
   const flip = element("button", "Gira carta");
   flip.onclick = () => {
     front.classList.toggle("hidden");
