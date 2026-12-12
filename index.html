@@ -179,6 +179,29 @@ dialog::backdrop { background:#000b; }
 .edit-grid label { display:block; }
 .edit-check { display:inline-flex; align-items:center; gap:5px; margin:5px; }
 .edit-check input { width:auto; margin:0; }
+
+.new-item { border:1px solid var(--border); border-radius:6px; }
+.new-item summary { cursor:pointer; padding:14px; color:var(--gold); font-weight:bold; }
+.new-item-body { padding:0 14px 14px; }
+.grid { align-items:stretch; }
+.item { display:flex; flex-direction:column; min-width:0; }
+.item > h3 { height:3.6em; margin:0 0 8px; display:flex; align-items:center; justify-content:center; overflow:auto; overflow-wrap:anywhere; line-height:1.2; }
+.card-front { display:grid; grid-template-rows:140px 32px 100px 84px 64px 32px; gap:5px; }
+.card-image-slot { display:flex; align-items:center; justify-content:center; }
+.card-image-slot img { max-width:100%; }
+.card-category { margin:0; display:flex; align-items:center; justify-content:center; font-size:.9rem; }
+.card-front .stats { margin:0; align-items:start; }
+.card-front .stats strong { font-size:clamp(18px,2vw,24px); overflow-wrap:anywhere; }
+.card-front .stats .damage-icons { min-height:46px; align-content:start; }
+.card-front .effects-row { margin:0; align-content:center; overflow:auto; gap:5px 8px; }
+.card-front .effect-badge { font-size:.75rem; }
+.card-front .requirements { margin:0; padding:6px 0; }
+.card-front .requirements .damage-icons { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; margin:5px 0 0; }
+.card-front .requirements .damage-icon { display:flex; flex-direction:column; gap:3px; font-size:.75rem; }
+.card-quantity { margin:0; align-self:center; }
+.card-front .empty-slot { visibility:hidden; }
+.item > .card-description { height:477px; max-height:477px; margin:0; }
+.item > .card-flip { margin-top:auto; }
 </style>
 </head>
 <body>
@@ -249,7 +272,7 @@ dialog::backdrop { background:#000b; }
 
         <hr>
 
-        <h3>Nuovo oggetto</h3>
+        <details class="new-item"><summary>Nuovo oggetto</summary><div class="new-item-body">
         <input id="itemName" placeholder="Nome italiano">
         <input id="itemEnglish" placeholder="Nome inglese">
         <select id="category">
@@ -276,6 +299,7 @@ dialog::backdrop { background:#000b; }
         <label>Peso</label>
         <input id="weight" type="number" step="any" min="0" value="0">
         <button onclick="createItem()">Salva oggetto</button>
+        </div></details>
       </div>
       <div id="items" class="grid"></div>
       <div id="pagination" class="pagination" aria-label="Paginazione compendio">
@@ -469,7 +493,9 @@ function physicalTypesFor(item) {
 function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
   box.append(element("h3", item.name_it));
-  const front = element("div");
+  const front = element("div", undefined, "card-front");
+  const imageSlot = element("div", undefined, "card-image-slot");
+  front.append(imageSlot);
   const back = element("div", item.description_it || "Nessuna descrizione.", "card-description");
   back.classList.add("hidden");
 
@@ -477,7 +503,7 @@ function card(item, quantity, inventoryRow) {
     const img = document.createElement("img");
     img.alt = item.name_it;
     img.loading = "lazy";
-    front.append(img);
+    imageSlot.append(img);
     if (item.image_url.startsWith("https://")) {
       img.src = item.image_url;
     } else {
@@ -489,7 +515,7 @@ function card(item, quantity, inventoryRow) {
     }
   }
 
-  front.append(element("p", item.category));
+  front.append(element("p", item.category, "card-category"));
   const isWeapon = ["Armi", "Archi", "Balestre", "Catalizzatori"].includes(item.category);
   const stats = element("div", undefined, "stats");
   const statValues = isWeapon
@@ -502,6 +528,8 @@ function card(item, quantity, inventoryRow) {
   }
   front.append(stats);
 
+  const effects = element("div", undefined, "effects-row");
+  const req = element("div", undefined, "requirements");
   if (isWeapon) {
     const original = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
     const physicalTypes = physicalTypesFor(item);
@@ -519,7 +547,7 @@ function card(item, quantity, inventoryRow) {
     if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità", true);
     if (elementalIcons.childElementCount) stats.children[1].append(elementalIcons);
 
-    const effects = element("div", undefined, "effects-row");
+
     if (Number(original.bleed) > 0) {
       const badge = element("span", undefined, "effect-badge");
       badge.innerHTML = svgIcon("bleed"); badge.append(element("span", "Sanguinamento " + original.bleed)); badge.title="Sanguinamento";
@@ -536,21 +564,27 @@ function card(item, quantity, inventoryRow) {
         addIcon(effects, k, iconOnly ? label : label + " " + original[k], iconOnly);
       }
     }
-    if (effects.childElementCount) front.append(effects);
+
     if (original.requirements) {
-      const req = element("div", undefined, "requirements");
+
       req.append(element("small", "REQUISITI"));
       const row = element("div", undefined, "damage-icons");
       for (const [key,label] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) {
         const v = original.requirements[key];
-        row.append(element("span", label + " " + (v ?? "—"), "damage-icon"));
+        const cell = element("span", undefined, "damage-icon");
+        cell.append(element("span", label), element("strong", v ?? "—"));
+        row.append(cell);
       }
-      req.append(row); front.append(req);
+      req.append(row);
     }
   }
 
-  if (quantity !== undefined) front.append(element("p", "Quantità: " + quantity));
-  const flip = element("button", "Gira carta");
+  if (!effects.childElementCount) effects.classList.add("empty-slot");
+  if (!req.childElementCount) req.classList.add("empty-slot");
+  front.append(effects, req);
+  const qtySlot = element("p", quantity !== undefined ? "Quantità: " + quantity : "", "card-quantity");
+  front.append(qtySlot);
+  const flip = element("button", "Gira carta", "card-flip");
   flip.onclick = () => {
     front.classList.toggle("hidden");
     back.classList.toggle("hidden");
