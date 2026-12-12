@@ -423,6 +423,12 @@ function element(tag, text, cls) {
 }
 function svgIcon(type) {
   const paths = {
+    regular: '<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+    dark: '<path d="M16 3a9 9 0 1 0 5 14A8 8 0 0 1 16 3z"/>',
+    divine: '<circle cx="12" cy="12" r="8"/><path d="M12 5v14M7 10h10"/>',
+    occult: '<path d="M2 12Q12 1 22 12Q12 23 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    toxic: '<path d="M5 8h14l-2 12H7zM8 4h8M12 4v4M9 12l6 5M15 12l-6 5"/>',
+    curse: '<path d="M12 2l9 5v10l-9 5-9-5V7zM12 6v8M12 18h.1"/>',
     strength: '<path d="M4 13l4-4 3 2 2-6 3 1-1 7 4-2 2 3-4 6H8z"/>',
     dexterity: '<path d="M3 19L19 3M12 3h7v7M4 12l8 8M3 21l4-4"/>',
     intelligence: '<path d="M3 5q5-2 9 2 4-4 9-2v14q-5-2-9 2-4-4-9-2zM12 7v14"/>',
@@ -447,6 +453,18 @@ function formatWeight(value) {
   const n = Number(value ?? 0);
   if (!Number.isFinite(n)) return value ?? 0;
   return n > 0 && n < 1 ? String(n).replace('.', ',') : String(Math.round(n));
+}
+const extraEffects = [["divine","Divino"],["occult","Occulto"],["toxic","Tossicità"],["curse","Maledizione"]];
+function physicalTypesFor(item) {
+  const custom = item.custom_stats?.card_modifiers;
+  if (Array.isArray(custom?.physical_icon_types)) return custom.physical_icon_types;
+  const original = item.original_stats || {};
+  const types = new Set(original.physical_icon_types || []);
+  for (const raw of original.attack_types || []) {
+    const t = String(raw).toLowerCase().replace(/[^a-z]/g, "");
+    for (const k of ["regular","slash","thrust","strike"]) if(t.includes(k)) types.add(k);
+  }
+  return [...types];
 }
 function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
@@ -486,9 +504,9 @@ function card(item, quantity, inventoryRow) {
 
   if (isWeapon) {
     const original = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
-    const physicalTypes = original.physical_icon_types || [];
+    const physicalTypes = physicalTypesFor(item);
     const physicalIcons = element("div", undefined, "damage-icons");
-    const physicalMap = { slash: ["slash", "Taglio"], thrust: ["thrust", "Perforante"], strike: ["strike", "Impatto"] };
+    const physicalMap = { regular: ["regular", "Standard"], slash: ["slash", "Taglio"], thrust: ["thrust", "Perforante"], strike: ["strike", "Impatto"] };
     [...new Set(physicalTypes)].forEach(t => {
       if (physicalMap[t]) addIcon(physicalIcons, ...physicalMap[t]);
     });
@@ -498,6 +516,7 @@ function card(item, quantity, inventoryRow) {
     if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia");
     if (Number(original.fire_damage) > 0) addIcon(elementalIcons, "fire", "Fuoco");
     if (Number(original.lightning_damage) > 0) addIcon(elementalIcons, "lightning", "Fulmine");
+    if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità");
     if (elementalIcons.childElementCount) stats.children[1].append(elementalIcons);
 
     const effects = element("div", undefined, "effects-row");
@@ -510,6 +529,9 @@ function card(item, quantity, inventoryRow) {
       const badge = element("span", undefined, "effect-badge");
       badge.innerHTML = svgIcon("poison"); badge.append(element("span", "Veleno " + original.poison)); badge.title="Avvelenamento";
       effects.append(badge);
+    }
+    for (const [k,label] of extraEffects) {
+      if (Number(original[k]) > 0) addIcon(effects,k,label + " " + original[k]);
     }
     if (effects.childElementCount) front.append(effects);
     if (original.requirements) {
@@ -580,11 +602,11 @@ function editCard(item) {
   field("description_it","Descrizione italiana",item.description_it,"textarea"); field("description_en","Descrizione inglese",item.description_en,"textarea");
   for(const [k,l,step] of [["physical_damage","Danno fisico","1"],["arcane_damage","Danno arcano","any"],["physical_defense","Difesa fisica","1"],["arcane_defense","Difesa arcana","1"],["weight","Peso originale","any"]]) field(k,l,item[k],"number",step);
   const original={...(item.original_stats||{}),...(item.custom_stats?.card_modifiers||{})};
-  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],["bleed","Sanguinamento"],["poison","Avvelenamento"]]) field(k,l,original[k],"number");
+  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],["dark_damage","Oscurità"],...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) field(k,l,original[k],"number");
   for(const [k,l] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) field(k,l,original.requirements?.[k],"number","1");
   form.append(element("h3","Tipologie fisiche"));
   const types={};
-  for(const [k,l] of [["slash","Taglio"],["thrust","Perforante"],["strike","Impatto"]]) {const label=element("label",undefined,"edit-check"); const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=(original.physical_icon_types||[]).includes(k); types[k]=cb; label.append(cb,element("span",l)); form.append(label);}
+  for(const [k,l] of [["regular","Standard"],["slash","Taglio"],["thrust","Perforante"],["strike","Impatto"]]) {const label=element("label",undefined,"edit-check"); const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=physicalTypesFor(item).includes(k); types[k]=cb; label.append(cb,element("span",l)); form.append(label);}
   form.append(element("p","Le modifiche valgono per il compendio e tutti gli inventari che contengono questa carta. I dati originali dei modificatori restano conservati."));
   const save=element("button","Salva modifiche"); save.type="submit";
   const cancel=element("button","Annulla"); cancel.type="button"; cancel.onclick=()=>dialog.close(); form.append(save,cancel);
@@ -597,7 +619,7 @@ function editCard(item) {
     for(const k of ["name_it","name_en","image_url","set_name","subcategory","description_it","description_en"]) payload[k]=fields[k].value;
     for(const k of ["physical_damage","arcane_damage","physical_defense","arcane_defense","weight"]) payload[k]=val(k);
     const modifiers={...original,requirements:{...(original.requirements||{})},physical_icon_types:Object.keys(types).filter(k=>types[k].checked)};
-    for(const k of ["magic_damage","fire_damage","lightning_damage","bleed","poison"]) modifiers[k]=val(k);
+    for(const k of ["magic_damage","fire_damage","lightning_damage","dark_damage","bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=val(k);
     for(const k of ["strength","dexterity","intelligence","faith"]) modifiers.requirements[k]=val(k);
     payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
     save.disabled=true;
