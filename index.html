@@ -166,6 +166,19 @@ nav {
   color: var(--gold);
 }
 #login { max-width: 420px; margin: auto; }
+.stats > div { flex:1; min-width:0; font-size:.8rem; }
+.stats .damage-icons { margin:6px 0 0; gap:4px; }
+.stats .damage-icon span { display:none; }
+.requirements { border-top:1px solid var(--border); padding:8px 0; }
+.requirements .damage-icons { margin:5px 0; gap:8px; }
+.master-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-top:8px; }
+.master-actions button { padding:7px; font-size:.85rem; }
+dialog { background:var(--panel); color:#e5dfd3; border:1px solid var(--gold); border-radius:8px; width:min(620px,95vw); max-height:90vh; overflow:auto; }
+dialog::backdrop { background:#000b; }
+.edit-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.edit-grid label { display:block; }
+.edit-check { display:inline-flex; align-items:center; gap:5px; margin:5px; }
+.edit-check input { width:auto; margin:0; }
 </style>
 </head>
 <body>
@@ -261,7 +274,7 @@ nav {
         <label>Difesa arcana</label>
         <input id="arcane" type="number" value="0">
         <label>Peso</label>
-        <input id="weight" type="number" value="0">
+        <input id="weight" type="number" step="any" min="0" value="0">
         <button onclick="createItem()">Salva oggetto</button>
       </div>
       <div id="items" class="grid"></div>
@@ -398,7 +411,7 @@ async function createItem() {
     description_it: $("description").value,
     physical_defense: Math.round(Number($("physical").value)),
     arcane_defense: Math.round(Number($("arcane").value)),
-    weight: Math.round(Number($("weight").value))
+    weight: Number($("weight").value)
   });
   if (check(result)) await loadItems();
 }
@@ -410,8 +423,12 @@ function element(tag, text, cls) {
 }
 function svgIcon(type) {
   const paths = {
+    strength: '<path d="M4 13l4-4 3 2 2-6 3 1-1 7 4-2 2 3-4 6H8z"/>',
+    dexterity: '<path d="M3 19L19 3M12 3h7v7M4 12l8 8M3 21l4-4"/>',
+    intelligence: '<path d="M3 5q5-2 9 2 4-4 9-2v14q-5-2-9 2-4-4-9-2zM12 7v14"/>',
+    faith: '<path d="M12 2v20M5 8h14M4 3l2 2M20 3l-2 2"/>',
     slash: '<path d="M5 19L18 4M13 4h5v5"/><path d="M4 20l3-1"/>',
-    thrust: '<path d="M3 18L17 4l4 4L7 22z"/><path d="M17 4l4-1-1 5"/><path d="M3 18l4 4"/>',
+    thrust: '<path d="M3 21L16 8" stroke-width="2.5"/><path d="M22 2L19 11L13 5Z" fill="currentColor"/><path d="M13 11l-2-2"/>' ,
     strike: '<path d="M4 5h16M7 5v5h10V5M12 10v10M8 20h8"/>',
     magic: '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="M19 16v5M16.5 18.5h5"/>',
     fire: '<path d="M12 22c4 0 7-3 7-7 0-3-2-5-4-7 0 3-2 4-2 4 0-4-2-7-5-10 1 5-4 7-4 13 0 4 3 7 8 7z"/><path d="M12 22c-2 0-3-2-3-4s2-3 3-5c2 2 3 3 3 5s-1 4-3 4z"/>',
@@ -423,7 +440,7 @@ function svgIcon(type) {
 }
 function addIcon(container, type, label) {
   const span = element('span', undefined, 'damage-icon');
-  span.innerHTML = svgIcon(type) + `<span>${label}</span>`;
+  span.innerHTML = svgIcon(type); span.append(element("span", label)); span.title = label; span.setAttribute("aria-label", label);
   container.append(span);
 }
 function formatWeight(value) {
@@ -431,7 +448,7 @@ function formatWeight(value) {
   if (!Number.isFinite(n)) return value ?? 0;
   return n > 0 && n < 1 ? String(n).replace('.', ',') : String(Math.round(n));
 }
-function card(item, quantity) {
+function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
   box.append(element("h3", item.name_it));
   const front = element("div");
@@ -468,33 +485,43 @@ function card(item, quantity) {
   front.append(stats);
 
   if (isWeapon) {
-    const original = item.original_stats || {};
+    const original = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
     const physicalTypes = original.physical_icon_types || [];
     const physicalIcons = element("div", undefined, "damage-icons");
     const physicalMap = { slash: ["slash", "Taglio"], thrust: ["thrust", "Perforante"], strike: ["strike", "Impatto"] };
     [...new Set(physicalTypes)].forEach(t => {
       if (physicalMap[t]) addIcon(physicalIcons, ...physicalMap[t]);
     });
-    if (physicalIcons.childElementCount) front.append(physicalIcons);
+    if (physicalIcons.childElementCount) stats.children[0].append(physicalIcons);
 
     const elementalIcons = element("div", undefined, "damage-icons");
     if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia");
     if (Number(original.fire_damage) > 0) addIcon(elementalIcons, "fire", "Fuoco");
     if (Number(original.lightning_damage) > 0) addIcon(elementalIcons, "lightning", "Fulmine");
-    if (elementalIcons.childElementCount) front.append(elementalIcons);
+    if (elementalIcons.childElementCount) stats.children[1].append(elementalIcons);
 
     const effects = element("div", undefined, "effects-row");
     if (Number(original.bleed) > 0) {
       const badge = element("span", undefined, "effect-badge");
-      badge.innerHTML = svgIcon("bleed") + `<span>Sanguinamento ${original.bleed}</span>`;
+      badge.innerHTML = svgIcon("bleed"); badge.append(element("span", "Sanguinamento " + original.bleed)); badge.title="Sanguinamento";
       effects.append(badge);
     }
     if (Number(original.poison) > 0) {
       const badge = element("span", undefined, "effect-badge");
-      badge.innerHTML = svgIcon("poison") + `<span>Veleno ${original.poison}</span>`;
+      badge.innerHTML = svgIcon("poison"); badge.append(element("span", "Veleno " + original.poison)); badge.title="Avvelenamento";
       effects.append(badge);
     }
     if (effects.childElementCount) front.append(effects);
+    if (original.requirements) {
+      const req = element("div", undefined, "requirements");
+      req.append(element("small", "REQUISITI"));
+      const row = element("div", undefined, "damage-icons");
+      for (const [key,label] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) {
+        const v = original.requirements[key];
+        addIcon(row,key,label+" "+(v ?? "—"));
+      }
+      req.append(row); front.append(req);
+    }
   }
 
   if (quantity !== undefined) front.append(element("p", "Quantità: " + quantity));
@@ -504,7 +531,82 @@ function card(item, quantity) {
     back.classList.toggle("hidden");
   };
   box.append(front, back, flip);
+  if (master) {
+    const actions = element("div", undefined, "master-actions");
+    const edit = element("button", "Modifica carta"); edit.onclick = () => editCard(item); actions.append(edit);
+    if (inventoryRow) {
+      const qty = element("button", "Quantità"); qty.onclick = () => changeInventory(inventoryRow, false);
+      const remove = element("button", "Rimuovi"); remove.onclick = () => changeInventory(inventoryRow, true);
+      actions.append(qty, remove);
+    }
+    box.append(actions);
+  }
   return box;
+}
+async function changeInventory(row, remove) {
+  if (!master || !campaign || row.campaign_id !== campaign.id || row.character_id !== $("characterSelect").value) return;
+  const cid = campaign.id;
+  let quantity;
+  if (remove) {
+    if (!confirm("Rimuovere tutte le copie di questo oggetto dal personaggio selezionato?")) return;
+  } else {
+    const answer = prompt("Nuova quantità (intero positivo):", row.quantity);
+    if (answer === null) return;
+    quantity = Number(answer);
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return alert("Quantità non valida.");
+  }
+  let q = remove ? db.from("inventory").delete() : db.from("inventory").update({quantity});
+  const result = await q.eq("id",row.id).eq("campaign_id",cid).eq("character_id",row.character_id).eq("quantity",row.quantity).select("id");
+  if (!check(result)) return alert(result.error.message);
+  if (result.data.length !== 1) alert("Inventario cambiato: riprova dopo il ricaricamento.");
+  if (campaign?.id === cid) await loadInventory();
+}
+function editCard(item) {
+  if (!master || !campaign || item.campaign_id !== campaign.id) return;
+  const cid = campaign.id;
+  const dialog = document.createElement("dialog");
+  const form = document.createElement("form");
+  dialog.append(form); form.append(element("h2","Modifica carta"));
+  const fields = {};
+  const grid = element("div",undefined,"edit-grid"); form.append(grid);
+  function field(key,label,value,type="text",step="any") {
+    const wrap = element("label",label); const input = document.createElement(type === "textarea" ? "textarea" : "input");
+    if(type !== "textarea") input.type=type;
+    if(type === "number") {input.min="0"; input.step=step;}
+    input.value=value ?? ""; fields[key]=input; wrap.append(input); grid.append(wrap); return input;
+  }
+  for(const [k,l] of [["name_it","Nome italiano"],["name_en","Nome inglese"],["image_url","URL o percorso immagine"],["set_name","Set"],["subcategory","Sottocategoria"]]) field(k,l,item[k]);
+  const cat = $("category").cloneNode(true); cat.removeAttribute("id"); cat.value=item.category; const cl=element("label","Categoria"); cl.append(cat); grid.append(cl);
+  field("description_it","Descrizione italiana",item.description_it,"textarea"); field("description_en","Descrizione inglese",item.description_en,"textarea");
+  for(const [k,l,step] of [["physical_damage","Danno fisico","1"],["arcane_damage","Danno arcano","any"],["physical_defense","Difesa fisica","1"],["arcane_defense","Difesa arcana","1"],["weight","Peso originale","any"]]) field(k,l,item[k],"number",step);
+  const original={...(item.original_stats||{}),...(item.custom_stats?.card_modifiers||{})};
+  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],["bleed","Sanguinamento"],["poison","Avvelenamento"]]) field(k,l,original[k],"number");
+  for(const [k,l] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) field(k,l,original.requirements?.[k],"number","1");
+  form.append(element("h3","Tipologie fisiche"));
+  const types={};
+  for(const [k,l] of [["slash","Taglio"],["thrust","Perforante"],["strike","Impatto"]]) {const label=element("label",undefined,"edit-check"); const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=(original.physical_icon_types||[]).includes(k); types[k]=cb; label.append(cb,element("span",l)); form.append(label);}
+  form.append(element("p","Le modifiche valgono per il compendio e tutti gli inventari che contengono questa carta. I dati originali dei modificatori restano conservati."));
+  const save=element("button","Salva modifiche"); save.type="submit";
+  const cancel=element("button","Annulla"); cancel.type="button"; cancel.onclick=()=>dialog.close(); form.append(save,cancel);
+  dialog.addEventListener("close",()=>dialog.remove()); document.body.append(dialog); dialog.showModal();
+  form.onsubmit=async e=>{
+    e.preventDefault(); if(!master || campaign?.id!==cid) return dialog.close();
+    if(!fields.name_it.value.trim()) return alert("Nome obbligatorio.");
+    const val=k=>fields[k].value===""?null:Number(fields[k].value);
+    const payload={category:cat.value};
+    for(const k of ["name_it","name_en","image_url","set_name","subcategory","description_it","description_en"]) payload[k]=fields[k].value;
+    for(const k of ["physical_damage","arcane_damage","physical_defense","arcane_defense","weight"]) payload[k]=val(k);
+    const modifiers={...original,requirements:{...(original.requirements||{})},physical_icon_types:Object.keys(types).filter(k=>types[k].checked)};
+    for(const k of ["magic_damage","fire_damage","lightning_damage","bleed","poison"]) modifiers[k]=val(k);
+    for(const k of ["strength","dexterity","intelligence","faith"]) modifiers.requirements[k]=val(k);
+    payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
+    save.disabled=true;
+    try {const result=await db.from("items").update(payload).eq("id",item.id).eq("campaign_id",cid).select("id");
+      if(!check(result)) return alert(result.error.message);
+      if(result.data.length!==1) return alert("Nessuna carta aggiornata.");
+      dialog.close(); if(campaign?.id===cid) {await loadItems(); if(!$("inventory").classList.contains("hidden")) await loadInventory();}
+    } catch(err){alert(err.message);} finally {save.disabled=false;}
+  };
 }
 function resetItemPage() {
   itemPage = 1;
@@ -582,7 +684,7 @@ async function loadInventory() {
   if (!check(result)) return;
   result.data.forEach(row => {
     if (row.items) {
-      $("inventoryList").append(card(row.items, row.quantity));
+      $("inventoryList").append(card(row.items, row.quantity, row));
     }
   });
 }
