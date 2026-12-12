@@ -190,7 +190,9 @@ dialog::backdrop { background:#000b; }
 .card-image-slot { display:flex; align-items:center; justify-content:center; }
 .card-image-slot img { max-width:100%; }
 .card-category { margin:0; display:flex; align-items:center; justify-content:center; font-size:.9rem; }
-.card-front .stats { margin:0; align-items:start; }
+.card-front .stats { margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; }
+.card-front .stats .damage-icons { gap:3px; }
+.card-front .stats .damage-icon svg { width:17px; height:17px; }
 .card-front .stats strong { font-size:clamp(18px,2vw,24px); overflow-wrap:anywhere; }
 .card-front .stats .damage-icons { min-height:46px; align-content:start; }
 .card-front .effects-row { margin:0; align-content:center; overflow:auto; gap:5px 8px; }
@@ -478,7 +480,8 @@ function formatWeight(value) {
   if (!Number.isFinite(n)) return value ?? 0;
   return n > 0 && n < 1 ? String(n).replace('.', ',') : String(Math.round(n));
 }
-const extraEffects = [["divine","Divino"],["occult","Occulto"],["toxic","Tossicità"],["curse","Maledizione"]];
+const arcaneFlags = [["dark_damage","Oscurità"],["divine","Divino"],["occult","Occulto"]];
+const extraEffects = [["toxic","Tossicità"],["curse","Maledizione"]];
 function physicalTypesFor(item) {
   const custom = item.custom_stats?.card_modifiers;
   if (Array.isArray(custom?.physical_icon_types)) return custom.physical_icon_types;
@@ -541,10 +544,12 @@ function card(item, quantity, inventoryRow) {
     if (physicalIcons.childElementCount) stats.children[0].append(physicalIcons);
 
     const elementalIcons = element("div", undefined, "damage-icons");
-    if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia");
-    if (Number(original.fire_damage) > 0) addIcon(elementalIcons, "fire", "Fuoco");
-    if (Number(original.lightning_damage) > 0) addIcon(elementalIcons, "lightning", "Fulmine");
+    if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia", true);
+    if (Number(original.fire_damage) > 0) addIcon(elementalIcons, "fire", "Fuoco", true);
+    if (Number(original.lightning_damage) > 0) addIcon(elementalIcons, "lightning", "Fulmine", true);
     if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità", true);
+    if (Number(original.divine) > 0) addIcon(elementalIcons, "divine", "Divino", true);
+    if (Number(original.occult) > 0) addIcon(elementalIcons, "occult", "Occulto", true);
     if (elementalIcons.childElementCount) stats.children[1].append(elementalIcons);
 
 
@@ -560,8 +565,7 @@ function card(item, quantity, inventoryRow) {
     }
     for (const [k,label] of extraEffects) {
       if (Number(original[k]) > 0) {
-        const iconOnly = k === "divine" || k === "occult";
-        addIcon(effects, k, iconOnly ? label : label + " " + original[k], iconOnly);
+        addIcon(effects, k, label + " " + original[k]);
       }
     }
 
@@ -640,7 +644,7 @@ function editCard(item) {
   for(const [k,l,step] of [["physical_damage","Danno fisico","1"],["arcane_damage","Danno arcano","any"],["physical_defense","Difesa fisica","1"],["arcane_defense","Difesa arcana","1"],["weight","Peso originale","any"]]) field(k,l,item[k],"number",step);
   const original={...(item.original_stats||{}),...(item.custom_stats?.card_modifiers||{})};
   const symbolOnly = new Set(["dark_damage", "divine", "occult"]);
-  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],["dark_damage","Oscurità"],...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) {
+  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],...arcaneFlags,...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) {
     if (symbolOnly.has(k)) {
       const wrap = element("label", l); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = Number(original[k]) > 0; fields[k] = cb; wrap.append(cb); grid.append(wrap);
     } else field(k,l,original[k],"number");
@@ -661,7 +665,7 @@ function editCard(item) {
     for(const k of ["name_it","name_en","image_url","set_name","subcategory","description_it","description_en"]) payload[k]=fields[k].value;
     for(const k of ["physical_damage","arcane_damage","physical_defense","arcane_defense","weight"]) payload[k]=val(k);
     const modifiers={...original,requirements:{...(original.requirements||{})},physical_icon_types:Object.keys(types).filter(k=>types[k].checked)};
-    for(const k of ["magic_damage","fire_damage","lightning_damage","dark_damage","bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=symbolOnly.has(k) ? (fields[k].checked ? (Number(original[k]) > 0 ? original[k] : 1) : 0) : val(k);
+    for(const k of ["magic_damage","fire_damage","lightning_damage",...arcaneFlags.map(([k])=>k),"bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=symbolOnly.has(k) ? (fields[k].checked ? (Number(original[k]) > 0 ? original[k] : 1) : 0) : val(k);
     for(const k of ["strength","dexterity","intelligence","faith"]) modifiers.requirements[k]=val(k);
     payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
     save.disabled=true;
