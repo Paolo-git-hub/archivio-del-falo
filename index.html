@@ -518,7 +518,7 @@ function card(item, quantity, inventoryRow) {
       const row = element("div", undefined, "damage-icons");
       for (const [key,label] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) {
         const v = original.requirements[key];
-        addIcon(row,key,label+" "+(v ?? "—"));
+        row.append(element("span", label + " " + (v ?? "—"), "damage-icon"));
       }
       req.append(row); front.append(req);
     }
