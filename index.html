@@ -444,9 +444,9 @@ function svgIcon(type) {
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[type] || ''}</svg>`;
 }
-function addIcon(container, type, label) {
+function addIcon(container, type, label, iconOnly = false) {
   const span = element('span', undefined, 'damage-icon');
-  span.innerHTML = svgIcon(type); span.append(element("span", label)); span.title = label; span.setAttribute("aria-label", label);
+  span.innerHTML = svgIcon(type); if (!iconOnly) span.append(element("span", label)); span.title = label; span.setAttribute("aria-label", label);
   container.append(span);
 }
 function formatWeight(value) {
@@ -506,7 +506,7 @@ function card(item, quantity, inventoryRow) {
     const original = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
     const physicalTypes = physicalTypesFor(item);
     const physicalIcons = element("div", undefined, "damage-icons");
-    const physicalMap = { regular: ["regular", "Standard"], slash: ["slash", "Taglio"], thrust: ["thrust", "Perforante"], strike: ["strike", "Impatto"] };
+    const physicalMap = { slash: ["slash", "Taglio"], thrust: ["thrust", "Perforante"], strike: ["strike", "Impatto"] };
     [...new Set(physicalTypes)].forEach(t => {
       if (physicalMap[t]) addIcon(physicalIcons, ...physicalMap[t]);
     });
@@ -516,7 +516,7 @@ function card(item, quantity, inventoryRow) {
     if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia");
     if (Number(original.fire_damage) > 0) addIcon(elementalIcons, "fire", "Fuoco");
     if (Number(original.lightning_damage) > 0) addIcon(elementalIcons, "lightning", "Fulmine");
-    if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità");
+    if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità", true);
     if (elementalIcons.childElementCount) stats.children[1].append(elementalIcons);
 
     const effects = element("div", undefined, "effects-row");
@@ -531,7 +531,10 @@ function card(item, quantity, inventoryRow) {
       effects.append(badge);
     }
     for (const [k,label] of extraEffects) {
-      if (Number(original[k]) > 0) addIcon(effects,k,label + " " + original[k]);
+      if (Number(original[k]) > 0) {
+        const iconOnly = k === "divine" || k === "occult";
+        addIcon(effects, k, iconOnly ? label : label + " " + original[k], iconOnly);
+      }
     }
     if (effects.childElementCount) front.append(effects);
     if (original.requirements) {
@@ -602,7 +605,12 @@ function editCard(item) {
   field("description_it","Descrizione italiana",item.description_it,"textarea"); field("description_en","Descrizione inglese",item.description_en,"textarea");
   for(const [k,l,step] of [["physical_damage","Danno fisico","1"],["arcane_damage","Danno arcano","any"],["physical_defense","Difesa fisica","1"],["arcane_defense","Difesa arcana","1"],["weight","Peso originale","any"]]) field(k,l,item[k],"number",step);
   const original={...(item.original_stats||{}),...(item.custom_stats?.card_modifiers||{})};
-  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],["dark_damage","Oscurità"],...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) field(k,l,original[k],"number");
+  const symbolOnly = new Set(["dark_damage", "divine", "occult"]);
+  for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],["dark_damage","Oscurità"],...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) {
+    if (symbolOnly.has(k)) {
+      const wrap = element("label", l); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = Number(original[k]) > 0; fields[k] = cb; wrap.append(cb); grid.append(wrap);
+    } else field(k,l,original[k],"number");
+  }
   for(const [k,l] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) field(k,l,original.requirements?.[k],"number","1");
   form.append(element("h3","Tipologie fisiche"));
   const types={};
@@ -619,7 +627,7 @@ function editCard(item) {
     for(const k of ["name_it","name_en","image_url","set_name","subcategory","description_it","description_en"]) payload[k]=fields[k].value;
     for(const k of ["physical_damage","arcane_damage","physical_defense","arcane_defense","weight"]) payload[k]=val(k);
     const modifiers={...original,requirements:{...(original.requirements||{})},physical_icon_types:Object.keys(types).filter(k=>types[k].checked)};
-    for(const k of ["magic_damage","fire_damage","lightning_damage","dark_damage","bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=val(k);
+    for(const k of ["magic_damage","fire_damage","lightning_damage","dark_damage","bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=symbolOnly.has(k) ? (fields[k].checked ? (Number(original[k]) > 0 ? original[k] : 1) : 0) : val(k);
     for(const k of ["strength","dexterity","intelligence","faith"]) modifiers.requirements[k]=val(k);
     payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
     save.disabled=true;
