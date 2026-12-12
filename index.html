@@ -519,10 +519,10 @@ function card(item, quantity, inventoryRow) {
   }
 
   front.append(element("p", item.category, "card-category"));
-  const isWeapon = ["Armi", "Archi", "Balestre", "Catalizzatori"].includes(item.category);
+  const isWeapon = ["Armi", "Archi", "Balestre", "Catalizzatori", "Munizioni"].includes(item.category);
   const stats = element("div", undefined, "stats");
   const statValues = isWeapon
-    ? [["DAN", item.physical_damage], ["ARC", item.arcane_damage], ["PESO", formatWeight(item.weight)]]
+    ? [["DAN", item.physical_damage], ["ARC", item.arcane_damage], ["PESO", item.category === "Munizioni" && item.weight == null ? "—" : formatWeight(item.weight)]]
     : [["DIF", item.physical_defense], ["ARC", item.arcane_defense], ["PESO", formatWeight(item.weight)]];
   for (const [label, value] of statValues) {
     const stat = element("div", label);
@@ -569,7 +569,7 @@ function card(item, quantity, inventoryRow) {
       }
     }
 
-    if (original.requirements) {
+    if (original.requirements && item.category !== "Munizioni") {
 
       req.append(element("small", "REQUISITI"));
       const row = element("div", undefined, "damage-icons");
