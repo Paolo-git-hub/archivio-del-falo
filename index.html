@@ -235,6 +235,11 @@ dialog::backdrop { background:#000b; }
 .card-ring .stats,.card-ring .requirements {visibility:hidden;overflow:hidden;padding:0;border:0;margin:0;}
 .card-ring .effects-row {display:block;text-align:left;overflow:auto;padding:8px;border-top:1px solid var(--border);color:#e5dfd3;white-space:pre-wrap;overflow-wrap:anywhere;}
 .card-ring .effects-row small {display:block;color:var(--gold);margin-bottom:6px;}
+
+.item.card-consumable { --stats-h:0px; --effects-h:112px; --req-h:0px; }
+.card-consumable .stats,.card-consumable .requirements {visibility:hidden;overflow:hidden;padding:0;border:0;margin:0;}
+.card-consumable .effects-row {display:block;text-align:left;overflow:auto;padding:8px;border-top:1px solid var(--border);color:#e5dfd3;white-space:pre-wrap;overflow-wrap:anywhere;}
+.card-consumable .effects-row small {display:block;color:var(--gold);margin-bottom:6px;}
 </style>
 </head>
 <body>
@@ -526,7 +531,7 @@ function physicalTypesFor(item) {
 }
 function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
-  const family = item.category === "Anelli" ? "ring" : item.category === "Incantesimi" ? "spell" : item.category === "Munizioni" ? "ammo" :
+  const family = item.category === "Consumabili" ? "consumable" : item.category === "Anelli" ? "ring" : item.category === "Incantesimi" ? "spell" : item.category === "Munizioni" ? "ammo" :
     ["Armi", "Archi", "Balestre", "Catalizzatori"].includes(item.category) ? "weapon" :
     ["Armature", "Scudi"].includes(item.category) ? "defense" : "other";
   box.classList.add("card-" + family);
@@ -621,6 +626,9 @@ function card(item, quantity, inventoryRow) {
     }
   }
 
+  if (family === "consumable") {
+    effects.append(element("small", "EFFETTO"), element("div", item.custom_stats?.card_modifiers?.consumable_effect ?? item.original_stats?.consumable_effect ?? "Da definire"));
+  }
   if (family === "ring") {
     effects.append(element("small", "EFFETTO PASSIVO"), element("div", item.custom_stats?.card_modifiers?.ring_effect ?? item.original_stats?.ring_effect ?? "Da definire"));
   }
@@ -684,6 +692,7 @@ function editCard(item) {
   field("description_it","Descrizione italiana",item.description_it,"textarea"); field("description_en","Descrizione inglese",item.description_en,"textarea");
   for(const [k,l,step] of [["physical_damage","Danno fisico","1"],["arcane_damage","Danno arcano","any"],["physical_defense","Difesa fisica","1"],["arcane_defense","Difesa arcana","1"],["weight","Peso originale","any"]]) field(k,l,item[k],"number",step);
   const original={...(item.original_stats||{}),...(item.custom_stats?.card_modifiers||{})};
+  if(item.category === "Consumabili") field("consumable_effect","Effetto",original.consumable_effect,"textarea");
   if(item.category === "Anelli") field("ring_effect","Effetto passivo",original.ring_effect,"textarea");
   if(item.category === "Incantesimi") { field("spell_uses","Utilizzi",original.spell_uses,"number","1"); field("spell_coefficient","Coefficiente",original.spell_coefficient,"number"); }
   const symbolOnly = new Set(["dark_damage", "divine", "occult"]);
@@ -711,6 +720,7 @@ function editCard(item) {
     for(const k of ["magic_damage","fire_damage","lightning_damage",...arcaneFlags.map(([k])=>k),"bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=symbolOnly.has(k) ? (fields[k].checked ? (Number(original[k]) > 0 ? original[k] : 1) : 0) : val(k);
     for(const k of ["strength","dexterity","intelligence","faith"]) modifiers.requirements[k]=val(k);
     if(fields.spell_uses) { modifiers.spell_uses=val("spell_uses"); modifiers.spell_coefficient=val("spell_coefficient"); }
+    if(fields.consumable_effect) modifiers.consumable_effect=fields.consumable_effect.value;
     if(fields.ring_effect) modifiers.ring_effect=fields.ring_effect.value;
     payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
     save.disabled=true;
