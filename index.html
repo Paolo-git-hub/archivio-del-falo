@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -204,6 +203,32 @@ dialog::backdrop { background:#000b; }
 .card-front .empty-slot { visibility:hidden; }
 .item > .card-description { height:477px; max-height:477px; margin:0; }
 .item > .card-flip { margin-top:auto; }
+
+/* V08.1: shared slots within each card family; no unused requirement rows. */
+.item { --image-h:140px; --category-h:26px; --stats-h:88px; --effects-h:64px; --req-h:62px; --qty-h:0px; --slot-gap:6px; min-height:0; }
+.item.card-ammo { --req-h:0px; --effects-h:48px; }
+.item.card-defense { --stats-h:52px; --effects-h:0px; --req-h:0px; }
+.item.card-other { --stats-h:0px; --effects-h:0px; --req-h:0px; }
+.item.card-inventory { --qty-h:26px; }
+.item > h3 { flex:none; height:3.6em; }
+.card-front { grid-template-rows:var(--image-h) var(--category-h) var(--stats-h) var(--effects-h) var(--req-h) var(--qty-h); gap:var(--slot-gap); }
+.card-front > * { min-height:0; min-width:0; }
+.card-front .stats { overflow:auto; }
+.card-ammo .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.card-ammo .requirements, .card-defense .requirements, .card-defense .effects-row, .card-other .stats, .card-other .effects-row, .card-other .requirements, .item:not(.card-inventory) .card-quantity { overflow:hidden; padding:0; border:0; margin:0; visibility:hidden; }
+.item > .card-description { height:calc(var(--image-h) + var(--category-h) + var(--stats-h) + var(--effects-h) + var(--req-h) + var(--qty-h) + 5 * var(--slot-gap)); max-height:none; flex:none; }
+.item > .card-flip { margin-top:auto; }
+@media (max-width:520px) {
+  main { padding:12px; }
+  .grid { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .item { padding:12px; --image-h:120px; --category-h:24px; --stats-h:80px; --effects-h:52px; --req-h:58px; --slot-gap:4px; }
+  .item.card-ammo { --req-h:0px; --effects-h:44px; }
+  .item.card-defense { --stats-h:48px; --effects-h:0px; --req-h:0px; }
+  .item.card-other { --stats-h:0px; --effects-h:0px; --req-h:0px; }
+  .card-image-slot img { width:120px; height:120px; }
+  .item > h3 { height:2.4em; }
+  .card-flip { padding:9px; }
+}
 </style>
 </head>
 <body>
@@ -495,6 +520,12 @@ function physicalTypesFor(item) {
 }
 function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
+  const family = item.category === "Munizioni" ? "ammo" :
+    ["Armi", "Archi", "Balestre", "Catalizzatori"].includes(item.category) ? "weapon" :
+    ["Armature", "Scudi"].includes(item.category) ? "defense" : "other";
+  box.classList.add("card-" + family);
+  if (family === "other" && [item.physical_defense, item.arcane_defense, item.weight].some(v => Number(v) > 0)) { box.classList.remove("card-other"); box.classList.add("card-defense"); }
+  if (quantity !== undefined) box.classList.add("card-inventory");
   box.append(element("h3", item.name_it));
   const front = element("div", undefined, "card-front");
   const imageSlot = element("div", undefined, "card-image-slot");
@@ -524,7 +555,7 @@ function card(item, quantity, inventoryRow) {
   const statValues = isWeapon
     ? [["DAN", item.physical_damage], ["ARC", item.arcane_damage], ["PESO", item.category === "Munizioni" && item.weight == null ? "—" : formatWeight(item.weight)]]
     : [["DIF", item.physical_defense], ["ARC", item.arcane_defense], ["PESO", formatWeight(item.weight)]];
-  for (const [label, value] of statValues) {
+  for (const [label, value] of (family === "ammo" ? statValues.slice(0, 2) : statValues)) {
     const stat = element("div", label);
     stat.append(element("strong", value ?? 0));
     stats.append(stat);
