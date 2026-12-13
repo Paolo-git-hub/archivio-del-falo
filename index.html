@@ -529,6 +529,20 @@ function physicalTypesFor(item) {
   }
   return [...types];
 }
+// V12-V14: provisional tabletop rules; source statistics remain intact.
+function damageDice(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  const n=Number(value); if(n<=0) return "0";
+  return [[30,"1d4"],[60,"1d6"],[80,"1d8"],[100,"1d10"],[120,"2d6"],[140,"2d8"],[160,"2d10"],[180,"2d12"],[200,"3d10"],[250,"3d12"],[Infinity,"4d12"]].find(([max])=>n<=max)[1];
+}
+const spellDiceDefaults = {"ds1_magic_3000": "2d4", "ds1_magic_3010": "2d6", "ds1_magic_3020": "2d8", "ds1_magic_3030": "2d10", "ds1_magic_3040": "2d4", "ds1_magic_3050": "2d4", "ds1_magic_3060": "3d8", "ds1_magic_3070": "3d10", "ds1_magic_3100": "—", "ds1_magic_3110": "—", "ds1_magic_3120": "—", "ds1_magic_3300": "—", "ds1_magic_3310": "—", "ds1_magic_3400": "—", "ds1_magic_3410": "—", "ds1_magic_3500": "—", "ds1_magic_3510": "—", "ds1_magic_3520": "—", "ds1_magic_3530": "—", "ds1_magic_3540": "—", "ds1_magic_3550": "—", "ds1_magic_3600": "—", "ds1_magic_3610": "—", "ds1_magic_3700": "3d8", "ds1_magic_3710": "2d8", "ds1_magic_3720": "2d4", "ds1_magic_3730": "—", "ds1_magic_3740": "2d6", "ds1_magic_4000": "2d6", "ds1_magic_4010": "2d10", "ds1_magic_4020": "3d8", "ds1_magic_4030": "3d8", "ds1_magic_4040": "3d10", "ds1_magic_4050": "1d4", "ds1_magic_4060": "2d10", "ds1_magic_4100": "2d8", "ds1_magic_4110": "2d10", "ds1_magic_4200": "—", "ds1_magic_4210": "—", "ds1_magic_4220": "—", "ds1_magic_4300": "—", "ds1_magic_4310": "—", "ds1_magic_4360": "—", "ds1_magic_4400": "—", "ds1_magic_4500": "3d8", "ds1_magic_4510": "3d10", "ds1_magic_4520": "2d10", "ds1_magic_4530": "2d8", "ds1_magic_5000": "—", "ds1_magic_5010": "—", "ds1_magic_5020": "—", "ds1_magic_5030": "—", "ds1_magic_5040": "—", "ds1_magic_5050": "—", "ds1_magic_5100": "2d10", "ds1_magic_5110": "3d8", "ds1_magic_5210": "—", "ds1_magic_5300": "—", "ds1_magic_5310": "3d8", "ds1_magic_5320": "2d10", "ds1_magic_5400": "—", "ds1_magic_5500": "2d8", "ds1_magic_5510": "3d8", "ds1_magic_5520": "4d8", "ds1_magic_5600": "—", "ds1_magic_5610": "—", "ds1_magic_5700": "3d8", "ds1_magic_5800": "—", "ds1_magic_5810": "—", "ds1_magic_5900": "—", "ds1_magic_5910": "—"};
+const catalystDefaults = {"ds1_weapon_1300000": 1.1, "ds1_weapon_1301000": 1.2, "ds1_weapon_1302000": 1.0, "ds1_weapon_1303000": 1.35, "ds1_weapon_1304000": 1.0, "ds1_weapon_1305000": 1.0, "ds1_weapon_1306000": 1.6, "ds1_weapon_1307000": 1.0, "ds1_weapon_1308000": 1.0, "ds1_weapon_1330000": 1.0, "ds1_weapon_1332000": 1.0, "ds1_weapon_1360000": 1.0, "ds1_weapon_1361000": 1.0, "ds1_weapon_1362000": 1.0, "ds1_weapon_1363000": 1.0, "ds1_weapon_1365000": 1.0, "ds1_weapon_1366000": 1.0, "ds1_weapon_1367000": 1.0, "ds1_weapon_9017000": 1.5, "ds1_weapon_9018000": 1.0};
+function gdrStats(item) {
+  const c=item.custom_stats?.gdr || {};
+  const o=item.original_stats || {};
+  return {physical_dice:c.physical_dice ?? damageDice(item.physical_damage), arcane_dice:c.arcane_dice ?? damageDice(item.arcane_damage), spell_dice:c.spell_dice ?? spellDiceDefaults[item.source_id] ?? "—", amplification:c.amplification ?? catalystDefaults[item.source_id] ?? null};
+}
+
 function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
   const family = item.category === "Consumabili" ? "consumable" : item.category === "Anelli" ? "ring" : item.category === "Incantesimi" ? "spell" : item.category === "Munizioni" ? "ammo" :
@@ -564,9 +578,12 @@ function card(item, quantity, inventoryRow) {
   const isWeapon = ["Armi", "Archi", "Balestre", "Catalizzatori", "Munizioni"].includes(item.category);
   const stats = element("div", undefined, "stats");
   const spell = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
-  const statValues = family === "spell" ? [["ARC", item.arcane_damage ?? "—"], ["UTILIZZI", spell.spell_uses ?? "—"], ["COEFF.", spell.spell_coefficient ?? "—"]] : isWeapon
-    ? [["DAN", item.physical_damage], ["ARC", item.arcane_damage], ["PESO", item.category === "Munizioni" && item.weight == null ? "—" : formatWeight(item.weight)]]
+  const gdr = gdrStats(item);
+  const catalyst = item.category === "Catalizzatori";
+  const statValues = family === "spell" ? [["ARC", gdr.spell_dice], ["UTILIZZI", spell.spell_uses ?? "—"]] : catalyst ? [["AMPL.", gdr.amplification == null ? "—" : "×" + gdr.amplification], ["PESO", formatWeight(item.weight)]] : isWeapon
+    ? [["DAN", gdr.physical_dice], ["ARC", gdr.arcane_dice], ["PESO", formatWeight(item.weight)]]
     : [["DIF", item.physical_defense], ["ARC", item.arcane_defense], ["PESO", formatWeight(item.weight)]];
+  if(catalyst || family === "spell") stats.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";
   for (const [label, value] of (family === "ammo" ? statValues.slice(0, 2) : statValues)) {
     const stat = element("div", label);
     stat.append(element("strong", value ?? 0));
@@ -584,7 +601,7 @@ function card(item, quantity, inventoryRow) {
     [...new Set(physicalTypes)].forEach(t => {
       if (physicalMap[t]) addIcon(physicalIcons, ...physicalMap[t]);
     });
-    if (family !== "spell" && physicalIcons.childElementCount) stats.children[0].append(physicalIcons);
+    if (!catalyst && family !== "spell" && physicalIcons.childElementCount) stats.children[0].append(physicalIcons);
 
     const elementalIcons = element("div", undefined, "damage-icons");
     if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia", true);
@@ -593,7 +610,7 @@ function card(item, quantity, inventoryRow) {
     if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità", true);
     if (Number(original.divine) > 0) addIcon(elementalIcons, "divine", "Divino", true);
     if (Number(original.occult) > 0) addIcon(elementalIcons, "occult", "Occulto", true);
-    if (elementalIcons.childElementCount) stats.children[family === "spell" ? 0 : 1].append(elementalIcons);
+    if (!catalyst && elementalIcons.childElementCount) stats.children[family === "spell" ? 0 : 1].append(elementalIcons);
 
 
     if (Number(original.bleed) > 0) {
@@ -695,6 +712,10 @@ function editCard(item) {
   if(item.category === "Consumabili") field("consumable_effect","Effetto",original.consumable_effect,"textarea");
   if(item.category === "Anelli") field("ring_effect","Effetto passivo",original.ring_effect,"textarea");
   if(item.category === "Incantesimi") { field("spell_uses","Utilizzi",original.spell_uses,"number","1"); field("spell_coefficient","Coefficiente",original.spell_coefficient,"number"); }
+  const gdr = gdrStats(item);
+  if (["Armi","Archi","Balestre","Munizioni"].includes(item.category)) {field("physical_dice","Dadi fisici GDR",gdr.physical_dice); field("arcane_dice","Dadi arcani GDR",gdr.arcane_dice);}
+  if(item.category === "Catalizzatori") field("amplification","Moltiplicatore GDR",gdr.amplification,"number");
+  if(item.category === "Incantesimi") field("spell_dice","Dadi incantesimo GDR",gdr.spell_dice);
   const symbolOnly = new Set(["dark_damage", "divine", "occult"]);
   for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],...arcaneFlags,...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) {
     if (symbolOnly.has(k)) {
@@ -722,7 +743,14 @@ function editCard(item) {
     if(fields.spell_uses) { modifiers.spell_uses=val("spell_uses"); modifiers.spell_coefficient=val("spell_coefficient"); }
     if(fields.consumable_effect) modifiers.consumable_effect=fields.consumable_effect.value;
     if(fields.ring_effect) modifiers.ring_effect=fields.ring_effect.value;
-    payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
+    const gdrOverride={...(item.custom_stats?.gdr||{})};
+    for(const k of ["physical_dice","arcane_dice","spell_dice"]) if(fields[k]) {
+      const v=fields[k].value.trim().toLowerCase();
+      if(!/^(?:[1-9][0-9]*d(?:4|6|8|10|12|20)|0|—)$/.test(v)) return alert("Formula non valida: usa 2d8, 0 oppure —.");
+      gdrOverride[k]=v;
+    }
+    if(fields.amplification) {const v=val("amplification"); if(v===null || !Number.isFinite(v) || v<=0) return alert("Moltiplicatore positivo richiesto."); gdrOverride.amplification=v;}
+    payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers,gdr:gdrOverride};
     save.disabled=true;
     try {const result=await db.from("items").update(payload).eq("id",item.id).eq("campaign_id",cid).select("id");
       if(!check(result)) return alert(result.error.message);
