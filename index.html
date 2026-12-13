@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -229,6 +230,7 @@ dialog::backdrop { background:#000b; }
   .item > h3 { height:2.4em; }
   .card-flip { padding:9px; }
 }
+.card-spell .requirements .damage-icons {grid-template-columns:repeat(2,minmax(0,1fr));}
 </style>
 </head>
 <body>
@@ -520,7 +522,7 @@ function physicalTypesFor(item) {
 }
 function card(item, quantity, inventoryRow) {
   const box = element("article", undefined, "item");
-  const family = item.category === "Munizioni" ? "ammo" :
+  const family = item.category === "Incantesimi" ? "spell" : item.category === "Munizioni" ? "ammo" :
     ["Armi", "Archi", "Balestre", "Catalizzatori"].includes(item.category) ? "weapon" :
     ["Armature", "Scudi"].includes(item.category) ? "defense" : "other";
   box.classList.add("card-" + family);
@@ -549,10 +551,11 @@ function card(item, quantity, inventoryRow) {
     }
   }
 
-  front.append(element("p", item.category, "card-category"));
+  front.append(element("p", (family === "spell" ? item.subcategory || item.category : item.category), "card-category"));
   const isWeapon = ["Armi", "Archi", "Balestre", "Catalizzatori", "Munizioni"].includes(item.category);
   const stats = element("div", undefined, "stats");
-  const statValues = isWeapon
+  const spell = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
+  const statValues = family === "spell" ? [["ARC", item.arcane_damage ?? "—"], ["UTILIZZI", spell.spell_uses ?? "—"], ["COEFF.", spell.spell_coefficient ?? "—"]] : isWeapon
     ? [["DAN", item.physical_damage], ["ARC", item.arcane_damage], ["PESO", item.category === "Munizioni" && item.weight == null ? "—" : formatWeight(item.weight)]]
     : [["DIF", item.physical_defense], ["ARC", item.arcane_defense], ["PESO", formatWeight(item.weight)]];
   for (const [label, value] of (family === "ammo" ? statValues.slice(0, 2) : statValues)) {
@@ -564,7 +567,7 @@ function card(item, quantity, inventoryRow) {
 
   const effects = element("div", undefined, "effects-row");
   const req = element("div", undefined, "requirements");
-  if (isWeapon) {
+  if (isWeapon || family === "spell") {
     const original = {...(item.original_stats || {}), ...(item.custom_stats?.card_modifiers || {})};
     const physicalTypes = physicalTypesFor(item);
     const physicalIcons = element("div", undefined, "damage-icons");
@@ -572,7 +575,7 @@ function card(item, quantity, inventoryRow) {
     [...new Set(physicalTypes)].forEach(t => {
       if (physicalMap[t]) addIcon(physicalIcons, ...physicalMap[t]);
     });
-    if (physicalIcons.childElementCount) stats.children[0].append(physicalIcons);
+    if (family !== "spell" && physicalIcons.childElementCount) stats.children[0].append(physicalIcons);
 
     const elementalIcons = element("div", undefined, "damage-icons");
     if (Number(original.magic_damage) > 0) addIcon(elementalIcons, "magic", "Magia", true);
@@ -581,7 +584,7 @@ function card(item, quantity, inventoryRow) {
     if (Number(original.dark_damage) > 0) addIcon(elementalIcons, "dark", "Oscurità", true);
     if (Number(original.divine) > 0) addIcon(elementalIcons, "divine", "Divino", true);
     if (Number(original.occult) > 0) addIcon(elementalIcons, "occult", "Occulto", true);
-    if (elementalIcons.childElementCount) stats.children[1].append(elementalIcons);
+    if (elementalIcons.childElementCount) stats.children[family === "spell" ? 0 : 1].append(elementalIcons);
 
 
     if (Number(original.bleed) > 0) {
@@ -604,7 +607,7 @@ function card(item, quantity, inventoryRow) {
 
       req.append(element("small", "REQUISITI"));
       const row = element("div", undefined, "damage-icons");
-      for (const [key,label] of [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]]) {
+      for (const [key,label] of (family === "spell" ? [["intelligence","INT"],["faith","FED"]] : [["strength","FOR"],["dexterity","DES"],["intelligence","INT"],["faith","FED"]])) {
         const v = original.requirements[key];
         const cell = element("span", undefined, "damage-icon");
         cell.append(element("span", label), element("strong", v ?? "—"));
@@ -674,6 +677,7 @@ function editCard(item) {
   field("description_it","Descrizione italiana",item.description_it,"textarea"); field("description_en","Descrizione inglese",item.description_en,"textarea");
   for(const [k,l,step] of [["physical_damage","Danno fisico","1"],["arcane_damage","Danno arcano","any"],["physical_defense","Difesa fisica","1"],["arcane_defense","Difesa arcana","1"],["weight","Peso originale","any"]]) field(k,l,item[k],"number",step);
   const original={...(item.original_stats||{}),...(item.custom_stats?.card_modifiers||{})};
+  if(item.category === "Incantesimi") { field("spell_uses","Utilizzi",original.spell_uses,"number","1"); field("spell_coefficient","Coefficiente",original.spell_coefficient,"number"); }
   const symbolOnly = new Set(["dark_damage", "divine", "occult"]);
   for(const [k,l] of [["magic_damage","Magia"],["fire_damage","Fuoco"],["lightning_damage","Fulmine"],...arcaneFlags,...extraEffects,["bleed","Sanguinamento"],["poison","Avvelenamento"]]) {
     if (symbolOnly.has(k)) {
@@ -698,6 +702,7 @@ function editCard(item) {
     const modifiers={...original,requirements:{...(original.requirements||{})},physical_icon_types:Object.keys(types).filter(k=>types[k].checked)};
     for(const k of ["magic_damage","fire_damage","lightning_damage",...arcaneFlags.map(([k])=>k),"bleed","poison",...extraEffects.map(([k])=>k)]) modifiers[k]=symbolOnly.has(k) ? (fields[k].checked ? (Number(original[k]) > 0 ? original[k] : 1) : 0) : val(k);
     for(const k of ["strength","dexterity","intelligence","faith"]) modifiers.requirements[k]=val(k);
+    if(fields.spell_uses) { modifiers.spell_uses=val("spell_uses"); modifiers.spell_coefficient=val("spell_coefficient"); }
     payload.custom_stats={...(item.custom_stats||{}),card_modifiers:modifiers};
     save.disabled=true;
     try {const result=await db.from("items").update(payload).eq("id",item.id).eq("campaign_id",cid).select("id");
