@@ -248,6 +248,33 @@ dialog::backdrop { background:#000b; }
 .equip-column {display:grid;gap:10px;min-width:0}.equipment-slot {min-height:145px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.equipment-slot h3 {font-size:1rem;margin:0}.equipment-slot button {width:100%;padding:7px;overflow-wrap:anywhere}.equip-placeholder {font-size:32px;color:var(--gold);height:64px;display:grid;place-items:center}.portrait-panel {text-align:center;border:1px solid var(--gold);border-radius:8px;padding:12px;background:var(--panel);min-width:0}.portrait-image {width:100%;height:380px;object-fit:contain;background:#191916;border-radius:6px}.portrait-empty {height:380px;display:grid;place-items:center;color:var(--gold);background:#191916}.equip-summary {grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.equip-summary .panel {padding:12px;margin:0;overflow-wrap:anywhere}.equip-summary strong {display:block;color:var(--gold);font-size:1.2rem}.equip-summary h3 {grid-column:1/-1;margin:8px 0}.equip-detail .item {max-width:340px;margin:auto}.portrait-panel button {margin:4px;padding:8px}.equipment-slot img {height:64px;width:64px}.equip-dialog select {margin-top:12px}
 @media(max-width:650px){.equipment-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.portrait-panel{grid-column:1/-1;grid-row:1}.portrait-image,.portrait-empty{height:240px}.equipment-slot{min-height:130px}.equip-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .has-abilities {--ability-h:145px;} .has-abilities .card-front {grid-template-rows:var(--image-h) var(--category-h) var(--stats-h) var(--effects-h) var(--req-h) var(--qty-h) var(--ability-h);} .has-abilities > .card-description {height:calc(var(--image-h) + var(--category-h) + var(--stats-h) + var(--effects-h) + var(--req-h) + var(--qty-h) + var(--ability-h) + 6 * var(--slot-gap));} .ability-panel {overflow:auto;text-align:left;border-top:1px solid var(--border);padding:8px;font-size:.82rem;} .ability-panel strong{color:var(--gold);} .ability-panel p{margin:4px 0 10px;}
+
+/* V20.1: compact card families, readable dice and separate technique controls. */
+#items.grid,#inventoryList.grid {grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));align-items:start;}
+.item {--image-h:140px;--category-h:24px;--stats-h:76px;--effects-h:48px;--req-h:56px;--slot-gap:5px;align-self:start;}
+.item.card-weapon {--stats-h:86px;--effects-h:44px;--req-h:56px;}
+.item.card-defense {--stats-h:48px;--effects-h:0px;--req-h:0px;}
+.item.card-ammo {--req-h:0px;--effects-h:44px;}
+.item.card-spell {--stats-h:76px;--effects-h:44px;--req-h:56px;}
+.item.card-ring,.item.card-consumable {--stats-h:0px;--effects-h:90px;--req-h:0px;}
+.item.card-other {--stats-h:0px;--effects-h:0px;--req-h:0px;}
+.item .card-front {grid-template-rows:var(--image-h) var(--category-h) var(--stats-h) var(--effects-h) var(--req-h) var(--qty-h);}
+.item.has-abilities .card-front {grid-template-rows:var(--image-h) var(--category-h) var(--stats-h) var(--effects-h) var(--req-h) var(--qty-h) auto;}
+.card-front .stats {overflow:visible;gap:3px;}
+.card-front .stats strong {white-space:nowrap;overflow-wrap:normal;font-size:clamp(16px,1.65vw,22px);font-variant-numeric:tabular-nums;}
+.card-front .stats .damage-icons {min-height:0;gap:3px;}
+.card-front .stats .damage-icon svg {width:16px;height:16px;}
+.card-front .effects-row.empty-slot {visibility:hidden;}
+.ability-panel {overflow:visible;display:grid;gap:7px;padding:7px 0;text-align:center;min-height:112px;}
+.ability-group {display:flex;flex-wrap:wrap;justify-content:center;align-content:start;gap:4px;}
+.ability-group small {flex-basis:100%;color:var(--gold);font-size:.68rem;letter-spacing:.04em;}
+.ability-link {padding:4px 6px;font-size:.78rem;line-height:1.2;overflow-wrap:anywhere;}
+.ability-none,.technique-summary {font-size:.75rem;color:#c9c0af;}
+.technique-summary {flex-basis:100%;}
+.ability-detail p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;}
+.item > .card-flip {margin-top:8px;}
+.equipped-label {min-height:2.5em;margin:8px 0 0;font-size:.85rem;}
+@media(max-width:520px){#items.grid,#inventoryList.grid {grid-template-columns:minmax(0,1fr);} .item {--image-h:120px;} .card-front .stats strong {font-size:22px;}}
 </style>
 </head>
 <body>
@@ -590,7 +617,24 @@ function abilityIds(item){return Array.isArray(item.custom_stats?.ability_ids)?i
 function abilities(item){return abilityIds(item).map(id=>[id,v20Library[id]||V20_DEFAULT[id]]).filter(x=>x[1]);}
 async function loadAbilityLibrary(){v20Library={};if(!campaign)return;const cid=campaign.id;const r=await db.from('weapon_abilities').select('ability_id,definition').eq('campaign_id',cid);if(campaign?.id!==cid)return;if(r.error){message(r.error.message);return;}v20Library=Object.fromEntries(r.data.map(x=>[x.ability_id,x.definition]));}
 function abilityText(a){return a.kind==='technique'?`${a.description} · ${a.dice} · ${a.element} · ${a.range} · ${a.uses}/falò · Azione`:a.description;}
-function abilityPanel(item){const box=element('div',undefined,'ability-panel');for(const [id,a] of abilities(item)){box.append(element('strong',a.name+(a.kind==='technique'?' · Tecnica':'')),element('p',abilityText(a)));}if(!box.childElementCount)box.append(element('small','Nessuna abilità'));return box;}
+function abilityPanel(item){
+  const box=element('div',undefined,'ability-panel');
+  const entries=abilities(item);
+  for(const [kind,title] of [['passive','ABILITÀ PASSIVE'],['technique','TECNICHE SPECIALI']]){
+    const group=element('section',undefined,'ability-group');
+    group.append(element('small',title));
+    const list=entries.filter(([id,a])=>kind==='technique'?a.kind==='technique':a.kind!=='technique');
+    if(!list.length) group.append(element('span','—','ability-none'));
+    for(const [id,a] of list){
+      const button=element('button',a.name+' ⓘ','ability-link');button.type='button';
+      button.onclick=()=>{const d=element('dialog',undefined,'ability-detail');d.append(element('h2',a.name),element('p',a.description||'Nessuna descrizione.'));if(a.kind==='technique')d.append(element('p',[a.dice,a.element,a.range,a.uses!=null?a.uses+' utilizzi per falò':null,'Azione'].filter(Boolean).join(' · ')));const close=element('button','Chiudi');close.onclick=()=>d.close();d.append(close);d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();};
+      group.append(button);
+      if(kind==='technique')group.append(element('div',[a.dice,a.element,a.uses!=null?a.uses+' utilizzi':null].filter(Boolean).join(' · '),'technique-summary'));
+    }
+    box.append(group);
+  }
+  return box;
+}
 function editAbilityLibrary(){if(!master||!campaign)return;const cid=campaign.id,d=document.createElement('dialog');d.append(element('h2','Libreria abilità'));const sel=document.createElement('select');sel.add(new Option('Nuova abilità',''));for(const [id,a] of Object.entries({...V20_DEFAULT,...v20Library}))sel.add(new Option(a.name,id));d.append(sel);const f={};for(const [k,l] of Object.entries({name:'Nome',kind:'Tipo (passive / technique)',description:'Regola',dice:'Dadi',element:'Elemento',range:'Area / gittata',uses:'Utilizzi per falò'})){const w=element('label',l),i=document.createElement(k==='description'?'textarea':'input');w.append(i);d.append(w);f[k]=i;}function fill(){const a=v20Library[sel.value]||V20_DEFAULT[sel.value]||{kind:'passive'};for(const k in f)f[k].value=a[k]??'';}sel.onchange=fill;fill();const save=element('button','Salva'),close=element('button','Chiudi');d.append(save,close);close.onclick=()=>d.close();save.onclick=async()=>{if(!master||campaign?.id!==cid)return;const a=Object.fromEntries(Object.entries(f).map(([k,i])=>[k,i.value.trim()]));if(!a.name||!a.description||!['passive','technique'].includes(a.kind))return alert('Nome, regola e tipo validi richiesti.');a.uses=Number(a.uses);if(a.kind==='technique'&&(!Number.isInteger(a.uses)||a.uses<1||a.uses>20||!/^(0|[1-9][0-9]*d(4|6|8|10|12|20))$/.test(a.dice)))return alert('Dadi o utilizzi non validi.');save.disabled=true;const id=sel.value||crypto.randomUUID();const r=await db.from('weapon_abilities').upsert({campaign_id:cid,ability_id:id,definition:a});save.disabled=false;if(r.error)return alert(r.error.message);await loadAbilityLibrary();d.close();renderItems();};d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
 
 function card(item, quantity, inventoryRow) {
@@ -707,6 +751,7 @@ function card(item, quantity, inventoryRow) {
   if (["Armi","Archi","Balestre","Catalizzatori"].includes(item.category)) {box.classList.add("has-abilities");front.append(abilityPanel(item));}
   const flip = element("button", "Gira carta", "card-flip");
   flip.onclick = () => {
+    if(!front.classList.contains("hidden")) { back.style.height=front.getBoundingClientRect().height+"px"; }
     front.classList.toggle("hidden");
     back.classList.toggle("hidden");
   };
@@ -912,7 +957,7 @@ async function loadInventory() {
     if (row.items) {
       const c=card(row.items,row.quantity,row);
       const active=eq.data?.find(x=>x.inventory_id===row.id);
-      if(active)c.append(element('p','Equipaggiato: '+(equipmentDefs.find(x=>x[0]===active.slot)?.[1]||active.slot)));
+      c.append(element('p',active?'Equipaggiato: '+(equipmentDefs.find(x=>x[0]===active.slot)?.[1]||active.slot):'Non equipaggiato','equipped-label'));
       $("inventoryList").append(c);
     }
   });
