@@ -275,6 +275,26 @@ dialog::backdrop { background:#000b; }
 .item > .card-flip {margin-top:8px;}
 .equipped-label {min-height:2.5em;margin:8px 0 0;font-size:.85rem;}
 @media(max-width:520px){#items.grid,#inventoryList.grid {grid-template-columns:minmax(0,1fr);} .item {--image-h:120px;} .card-front .stats strong {font-size:22px;}}
+
+/* V20.2: identical card geometry across categories. */
+#items.grid,#inventoryList.grid {align-items:stretch;}
+.item {--uniform-front:540px; align-self:stretch;}
+.item .card-front,.item.has-abilities .card-front {
+  height:var(--uniform-front); flex:none;
+  grid-template-rows:140px 24px 76px 70px 56px 26px minmax(0,1fr);
+  gap:5px;
+}
+.item > .card-description {height:var(--uniform-front); max-height:var(--uniform-front); flex:none; overflow:auto;}
+.item .card-front .ability-panel {min-height:0; overflow:auto; align-content:start;}
+.item .card-front .effects-row {min-height:0; overflow:auto;}
+.item > .card-flip {margin-top:auto; flex:none;}
+.item > .master-actions {min-height:76px; align-content:center;}
+#items .item > .master-actions {min-height:38px;}
+.item > .equipped-label {height:2.5em; flex:none; overflow-wrap:anywhere;}
+@media(max-width:520px){
+ .item {--uniform-front:520px;}
+ .item .card-front,.item.has-abilities .card-front {grid-template-rows:120px 24px 76px 70px 56px 26px minmax(0,1fr);}
+}
 </style>
 </head>
 <body>
@@ -751,7 +771,6 @@ function card(item, quantity, inventoryRow) {
   if (["Armi","Archi","Balestre","Catalizzatori"].includes(item.category)) {box.classList.add("has-abilities");front.append(abilityPanel(item));}
   const flip = element("button", "Gira carta", "card-flip");
   flip.onclick = () => {
-    if(!front.classList.contains("hidden")) { back.style.height=front.getBoundingClientRect().height+"px"; }
     front.classList.toggle("hidden");
     back.classList.toggle("hidden");
   };
