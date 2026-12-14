@@ -373,7 +373,7 @@ dialog::backdrop { background:#000b; }
       <div id="lootEditor" class="panel hidden">
         <select id="lootItem"></select>
         <input id="quantity" type="number" min="1" value="1">
-        <button onclick="assignItem()">Assegna oggetto</button>
+        <button id="assignButton" onclick="assignItem()">Assegna oggetto</button><p id="assignStatus" role="status" aria-live="polite"></p>
       </div>
       <div id="inventoryList" class="grid"></div>
     </section>
@@ -838,9 +838,26 @@ async function loadCharacters() {
     box.append(element("p",
       (c.class || "") + " · Livello " + c.level));
     box.append(element("p", "Anime: " + c.souls));
-    if(master){const invite=element("button","Genera codice giocatore"); invite.onclick=()=>issueInvite(c); box.append(invite);}
+    if(master){const invite=element("button","Genera codice giocatore"); invite.onclick=()=>issueInvite(c); box.append(invite);
+      const give=element("button","Assegna oggetti"); give.onclick=()=>{showPage("inventory"); $("characterSelect").value=c.id; loadInventory();}; box.append(give);
+      const del=element("button","Elimina personaggio"); del.onclick=()=>deleteCharacter(c,del); box.append(del);
+    }
     $("characterList").append(box);
   });
+}
+async function deleteCharacter(c, button) {
+  if (!master || c.campaign_id !== campaign?.id) return;
+  if (!confirm("Eliminare definitivamente " + c.name + " e il suo inventario, equipaggiamento e invito? Gli oggetti del compendio non verranno eliminati.")) return;
+  button.disabled=true;
+  try {
+    const result=await db.from("characters").delete().eq("id",c.id).eq("campaign_id",c.campaign_id).select("id");
+    if(result.error) throw result.error;
+    if(result.data?.length!==1) throw new Error("Nessun personaggio eliminato: verifica i permessi.");
+    await loadCharacters();
+    $("inventoryList").replaceChildren();
+    $("equipmentSlots").replaceChildren();
+    message("Personaggio eliminato.");
+  } catch(e) { alert(e.message); } finally { button.disabled=false; }
 }
 async function createCharacter() {
   if(!master)return;
@@ -881,27 +898,21 @@ async function loadInventory() {
   });
 }
 async function assignItem() {
-  if(!master)return;
-  const character_id = $("characterSelect").value;
-  const item_id = $("lootItem").value;
-  const quantity = Number($("quantity").value);
-  if (!character_id || !item_id ||
-      !Number.isInteger(quantity) || quantity < 1)
-    return message("Seleziona personaggio, oggetto e quantità.");
-  const existing = await db.from("inventory").select("*")
-    .eq("character_id", character_id)
-    .eq("item_id", item_id)
-    .eq("upgrade_level", 0).maybeSingle();
-  if (!check(existing)) return;
-  const result = existing.data
-    ? await db.from("inventory").update({
-        quantity: existing.data.quantity + quantity
-      }).eq("id", existing.data.id)
-    : await db.from("inventory").insert({
-        character_id, item_id, quantity,
-        campaign_id: campaign.id
-      });
-  if (check(result)) await loadInventory();
+  const status=$("assignStatus"), button=$("assignButton");
+  if(!master || !campaign) { status.textContent="Operazione riservata al Master."; return; }
+  const cid=campaign.id, character_id=$("characterSelect").value, item_id=$("lootItem").value, quantity=Number($("quantity").value);
+  if(!characters.some(c=>c.id===character_id && c.campaign_id===cid) || !items.some(i=>i.id===item_id && i.campaign_id===cid) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>2147483647) {status.textContent="Seleziona personaggio, oggetto e quantità valida.";return;}
+  button.disabled=true; status.textContent="Assegnazione in corso…";
+  try {
+    const existing=await db.from("inventory").select("id,quantity").eq("campaign_id",cid).eq("character_id",character_id).eq("item_id",item_id).eq("upgrade_level",0).maybeSingle();
+    if(existing.error) throw existing.error;
+    const result=existing.data ? await db.from("inventory").update({quantity:existing.data.quantity+quantity}).eq("id",existing.data.id).eq("campaign_id",cid).eq("quantity",existing.data.quantity).select("id") : await db.from("inventory").insert({campaign_id:cid,character_id,item_id,quantity,upgrade_level:0}).select("id");
+    if(result.error) throw result.error;
+    if(result.data?.length!==1) throw new Error("Assegnazione non confermata: verifica i permessi o riprova dopo aver aggiornato la pagina.");
+    status.textContent="Oggetto assegnato correttamente.";
+    if(campaign?.id===cid && $("characterSelect").value===character_id) await loadInventory();
+  } catch(e) {status.textContent="Errore: "+e.message; console.error(e);}
+  finally {button.disabled=false;}
 }
 function showPage(id) {
   if(!master && ["catalog","characters"].includes(id)) id="inventory";
