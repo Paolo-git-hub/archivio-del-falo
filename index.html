@@ -295,6 +295,10 @@ dialog::backdrop { background:#000b; }
  .item {--uniform-front:520px;}
  .item .card-front,.item.has-abilities .card-front {grid-template-rows:120px 24px 76px 70px 56px 26px minmax(0,1fr);}
 }
+/* V20.3: passive abilities stacked vertically. */
+.ability-group-passive {flex-direction:column; flex-wrap:nowrap; align-items:center; align-content:normal;}
+.ability-group-passive small {flex-basis:auto;}
+.ability-group-passive .ability-link {width:100%; max-width:220px;}
 </style>
 </head>
 <body>
@@ -641,7 +645,7 @@ function abilityPanel(item){
   const box=element('div',undefined,'ability-panel');
   const entries=abilities(item);
   for(const [kind,title] of [['passive','ABILITÀ PASSIVE'],['technique','TECNICHE SPECIALI']]){
-    const group=element('section',undefined,'ability-group');
+    const group=element('section',undefined,'ability-group ability-group-'+kind);
     group.append(element('small',title));
     const list=entries.filter(([id,a])=>kind==='technique'?a.kind==='technique':a.kind!=='technique');
     if(!list.length) group.append(element('span','—','ability-none'));
