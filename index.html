@@ -240,6 +240,9 @@ dialog::backdrop { background:#000b; }
 .card-consumable .stats,.card-consumable .requirements {visibility:hidden;overflow:hidden;padding:0;border:0;margin:0;}
 .card-consumable .effects-row {display:block;text-align:left;overflow:auto;padding:8px;border-top:1px solid var(--border);color:#e5dfd3;white-space:pre-wrap;overflow-wrap:anywhere;}
 .card-consumable .effects-row small {display:block;color:var(--gold);margin-bottom:6px;}
+.equipment-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.equipment-slot {border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--panel)}
+.equipment-slot h3 {margin:0 0 10px}.equipment-slot select {margin:0}.equipment-slot img {width:64px;height:64px;object-fit:contain;display:block;margin:auto}
 </style>
 </head>
 <body>
@@ -253,17 +256,23 @@ dialog::backdrop { background:#000b; }
   <p id="message"></p>
 
   <section id="login" class="panel">
-    <h2>Accedi al Falò</h2>
+    <h2>Accedi al Falò</h2><h3>Master</h3>
     <input id="email" type="email" placeholder="Email">
     <input id="password" type="password" placeholder="Password">
-    <button onclick="login()">Accedi</button>
+    <button onclick="login()">Accedi come Master</button>
+    <hr><h3>Giocatore</h3>
+    <input id="playerName" placeholder="Nome del personaggio" autocomplete="off">
+    <input id="playerCode" type="password" placeholder="Codice personale di invito" autocomplete="off">
+    <button id="playerLogin" onclick="loginPlayer()">Accedi al personaggio</button>
+    <p>Il codice si usa una sola volta. La sessione resta attiva su questo dispositivo.</p>
   </section>
 
   <section id="app" class="hidden">
     <nav>
-      <button onclick="showCatalog()">Compendio</button>
-      <button onclick="showCharacters()">Personaggi</button>
+      <button id="catalogNav" onclick="showCatalog()">Compendio</button>
+      <button id="charactersNav" onclick="showCharacters()">Personaggi</button>
       <button onclick="showInventory()">Inventario</button>
+      <button onclick="showEquipment()">Equipaggiamento</button>
       <button onclick="logout()">Esci</button>
     </nav>
 
@@ -271,7 +280,7 @@ dialog::backdrop { background:#000b; }
       <label>Campagna</label>
       <select id="campaign" onchange="selectCampaign()"></select>
       <input id="campaignName" placeholder="Nome nuova campagna">
-      <button onclick="createCampaign()">Crea campagna</button>
+      <button id="createCampaignButton" onclick="createCampaign()">Crea campagna</button>
     </div>
 
     <section id="catalog">
@@ -368,6 +377,10 @@ dialog::backdrop { background:#000b; }
       </div>
       <div id="inventoryList" class="grid"></div>
     </section>
+    <section id="equipment" class="hidden"><h2>Equipaggiamento</h2>
+      <label>Personaggio</label><select id="equipmentCharacter" onchange="equipmentCharacterChanged()"></select>
+      <p id="equipmentStatus"></p><div id="equipmentSlots" class="equipment-grid"></div>
+    </section>
   </section>
 </main>
 
@@ -411,6 +424,17 @@ async function login() {
   });
   if (check(result)) await init();
 }
+async function loginPlayer() {
+  const name=$("playerName").value.trim(), code=$("playerCode").value.trim();
+  if(!name || !/^[a-f0-9]{64}$/i.test(code)) return message("Inserisci nome e codice completo di invito.");
+  const button=$("playerLogin"); button.disabled=true;
+  try {
+    const auth=await db.auth.signInAnonymously(); if(!check(auth)) return;
+    const result=await db.rpc("claim_player_invite",{p_name:name,p_code:code});
+    if(result.error){await db.auth.signOut();return message(result.error.message);}
+    $("playerCode").value=""; await init();
+  } catch(e){message(e.message);} finally {button.disabled=false;}
+}
 async function logout() {
   await db.auth.signOut();
   location.reload();
@@ -430,6 +454,7 @@ async function loadCampaigns() {
   await selectCampaign();
 }
 async function createCampaign() {
+  if(user?.is_anonymous)return;
   const name = $("campaignName").value.trim();
   if (!name) return message("Inserisci un nome.");
   const result = await db.from("campaigns").insert({
@@ -443,13 +468,20 @@ async function selectCampaign() {
   toggle("editor", master);
   toggle("characterEditor", master);
   toggle("lootEditor", master);
+  toggle("catalogNav",master); toggle("charactersNav",master);
+  toggle("campaignName",!user?.is_anonymous); toggle("createCampaignButton",!user?.is_anonymous);
+  itemPage=1;
   items = [];
   characters = [];
   if (campaign) {
-    await loadItems();
+    if(master) await loadItems();
     await loadCharacters();
   }
   renderItems();
+  if(!master) {showPage("inventory"); await loadInventory();}
+  else if(!$('equipment').classList.contains('hidden')) await loadEquipment();
+  else if(!$('inventory').classList.contains('hidden')) await loadInventory();
+  else showPage('catalog');
 }
 async function loadItems() {
   const result = await db.from("items").select("*")
@@ -461,6 +493,7 @@ async function loadItems() {
   renderItems();
 }
 async function createItem() {
+  if(!master)return;
   const name = $("itemName").value.trim();
   if (!name) return message("Inserisci il nome.");
   const result = await db.from("items").insert({
@@ -797,6 +830,7 @@ async function loadCharacters() {
   if (!check(result)) return;
   characters = result.data;
   options("characterSelect", characters, c => c.name);
+  options("equipmentCharacter", characters, c => c.name);
   $("characterList").replaceChildren();
   characters.forEach(c => {
     const box = element("div", undefined, "panel");
@@ -804,10 +838,12 @@ async function loadCharacters() {
     box.append(element("p",
       (c.class || "") + " · Livello " + c.level));
     box.append(element("p", "Anime: " + c.souls));
+    if(master){const invite=element("button","Genera codice giocatore"); invite.onclick=()=>issueInvite(c); box.append(invite);}
     $("characterList").append(box);
   });
 }
 async function createCharacter() {
+  if(!master)return;
   const name = $("characterName").value.trim();
   if (!name) return message("Inserisci un nome.");
   const owner = $("ownerId").value.trim() || user.id;
@@ -831,15 +867,21 @@ async function loadInventory() {
   const id = $("characterSelect").value;
   if (!id) return;
   const result = await db.from("inventory")
-    .select("*, items(*)").eq("character_id", id);
+    .select("*, items(*)").eq("character_id", id).eq("campaign_id",campaign.id);
   if (!check(result)) return;
+  const eq=await db.from('equipment_slots').select('*').eq('character_id',id);
+  if($('characterSelect').value!==id)return;
   result.data.forEach(row => {
     if (row.items) {
-      $("inventoryList").append(card(row.items, row.quantity, row));
+      const c=card(row.items,row.quantity,row);
+      const active=eq.data?.find(x=>x.inventory_id===row.id);
+      if(active)c.append(element('p','Equipaggiato: '+(equipmentDefs.find(x=>x[0]===active.slot)?.[1]||active.slot)));
+      $("inventoryList").append(c);
     }
   });
 }
 async function assignItem() {
+  if(!master)return;
   const character_id = $("characterSelect").value;
   const item_id = $("lootItem").value;
   const quantity = Number($("quantity").value);
@@ -862,7 +904,8 @@ async function assignItem() {
   if (check(result)) await loadInventory();
 }
 function showPage(id) {
-  ["catalog", "characters", "inventory"]
+  if(!master && ["catalog","characters"].includes(id)) id="inventory";
+  ["catalog", "characters", "inventory", "equipment"]
     .forEach(p => toggle(p, p === id));
 }
 function showCatalog() { showPage("catalog"); }
@@ -872,6 +915,31 @@ function showInventory() {
   loadInventory();
 }
   
+async function issueInvite(c) {
+  if(!master || c.campaign_id!==campaign?.id) return;
+  if(!confirm("Generare un codice per "+c.name+"? Quando usato, il personaggio passerà al nuovo account giocatore.")) return;
+  const result=await db.rpc("issue_player_invite",{p_character:c.id}); if(!check(result)) return;
+  const d=document.createElement('dialog'); d.append(element('h2','Invito: '+c.name),element('p','Codice monouso, valido 7 giorni. Condividilo privatamente.'));
+  const field=document.createElement('textarea');field.readOnly=true;field.value=result.data;d.append(field);
+  const copy=element('button','Copia codice');copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent='Copiato';}catch{field.select();}};d.append(copy);
+  const close=element('button','Chiudi');close.onclick=()=>d.close();d.append(close);d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();
+}
+const equipmentDefs=[['head','Elmo'],['chest','Corazza'],['hands','Guanti'],['legs','Gambali'],['right1','Mano destra 1'],['right2','Mano destra 2'],['left1','Mano sinistra 1'],['left2','Mano sinistra 2'],['ring1','Anello 1'],['ring2','Anello 2']];
+function compatible(row,slot){const t=row.items;if(!t)return false;if(['head','chest','hands','legs'].includes(slot))return t.category==='Armature'&&String(t.original_stats?.slot||'').toLowerCase()===slot;if(slot.startsWith('ring'))return t.category==='Anelli';return ['Armi','Archi','Balestre','Catalizzatori','Scudi'].includes(t.category);}
+function showEquipment(){showPage('equipment');$('equipmentCharacter').value=$('characterSelect').value;loadEquipment();}
+function equipmentCharacterChanged(){$('characterSelect').value=$('equipmentCharacter').value;loadEquipment();}
+let equipmentLoad=0;
+async function loadEquipment(){
+ const seq=++equipmentLoad, cid=campaign?.id, id=$('equipmentCharacter').value, root=$('equipmentSlots');root.replaceChildren();$('equipmentStatus').textContent='';if(!id||!cid)return;
+ const [inv,eq]=await Promise.all([db.from('inventory').select('*, items(*)').eq('character_id',id).eq('campaign_id',cid),db.from('equipment_slots').select('*').eq('character_id',id)]);
+ if(seq!==equipmentLoad||campaign?.id!==cid||$('equipmentCharacter').value!==id)return;
+ if(inv.error||eq.error){$('equipmentStatus').textContent=(inv.error||eq.error).message;return;}
+ for(const [slot,label] of equipmentDefs){const box=element('div',undefined,'equipment-slot');box.append(element('h3',label));const select=document.createElement('select');select.add(new Option('— Vuoto —',''));const active=eq.data.find(x=>x.slot===slot)?.inventory_id||'';
+ for(const row of inv.data.filter(r=>compatible(r,slot)||r.id===active)){select.add(new Option(row.items.name_it+(row.upgrade_level?' +'+row.upgrade_level:''),row.id));}
+ select.value=active;const current=inv.data.find(r=>r.id===active);if(current?.items?.image_url){const img=document.createElement('img');img.alt=current.items.name_it;box.append(img);const url=current.items.image_url;if(url.startsWith('https://'))img.src=url;else db.storage.from('ds1-icons').createSignedUrl(url,3600).then(({data})=>{if(data)img.src=data.signedUrl;});}
+ select.onchange=async()=>{if(campaign?.id!==cid||$('equipmentCharacter').value!==id)return;select.disabled=true;const r=await db.rpc('set_equipment_slot',{p_character:id,p_slot:slot,p_inventory:select.value||null});if(r.error)alert(r.error.message);await loadEquipment();};box.append(select);root.append(box);}
+ $('equipmentStatus').textContent='Scegli un oggetto posseduto. Lo stesso gruppo di oggetti può occupare un solo slot.';
+}
 async function importCompendium() {
   if (!master || !campaign) {
     return message("Operazione riservata al Master.");
