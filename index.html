@@ -316,6 +316,7 @@ dialog::backdrop { background:#000b; }
 .portrait-metrics small{display:block}.portrait-summary{margin-top:16px;border-top:1px solid #554a36;padding-top:10px}.portrait-summary h3{margin:0 0 10px;font-size:1rem}
 .load-track{height:10px;border-radius:8px;background:#151513;overflow:hidden;grid-column:1/-1;border:1px solid #554a36}.load-fill{height:100%;transition:width .2s}.load-note{grid-column:1/-1;font-size:.8rem}
 @media(max-width:650px){.defense-sections{grid-template-columns:1fr}}
+.master-dialog{width:min(760px,92vw);max-height:85vh;overflow:auto}.master-dialog label{display:block;margin:8px 0}.master-dialog textarea{min-height:90px}.master-text{white-space:pre-wrap;overflow-wrap:anywhere}.master-entry summary{cursor:pointer;color:#c9a66b;font-weight:bold}.master-entry img{max-width:180px;max-height:180px;object-fit:contain}.master-entry h4{margin-bottom:4px}.master-entry p{margin-top:0}
 </style>
 </head>
 <body>
@@ -342,6 +343,7 @@ dialog::backdrop { background:#000b; }
 
   <section id="app" class="hidden">
     <nav>
+<button id="bestiaryNav" onclick="openMasterPage('bestiary')">Bestiario</button><button id="storyNav" onclick="openMasterPage('story')">Storia</button>
 <button id="abilityNav" onclick="editAbilityLibrary()">Libreria abilità</button>
       <button id="catalogNav" onclick="showCatalog()">Compendio</button>
       <button id="charactersNav" onclick="showCharacters()">Personaggi</button>
@@ -451,6 +453,8 @@ dialog::backdrop { background:#000b; }
       </div>
       <div id="inventoryList" class="grid"></div>
     </section>
+    <section id="bestiary" class="hidden"><h2>Bestiario</h2><div id="bestiaryContent"></div></section>
+    <section id="story" class="hidden"><h2>Storia della campagna</h2><div id="storyContent"></div></section>
     <section id="equipment" class="hidden"><h2>Equipaggiamento</h2>
       <label>Personaggio</label><select id="equipmentCharacter" onchange="equipmentCharacterChanged()"></select>
       <p id="equipmentStatus"></p><div id="equipmentSlots" class="equipment-grid"></div>
@@ -542,7 +546,7 @@ async function selectCampaign() {
   toggle("editor", master);
   toggle("characterEditor", master);
   toggle("lootEditor", master);
-  toggle("abilityNav",master); toggle("catalogNav",master); toggle("charactersNav",master);
+  toggle("bestiaryNav",master); toggle("storyNav",master); ++masterPageRequest; $("bestiaryContent").replaceChildren(); $("storyContent").replaceChildren(); toggle("abilityNav",master); toggle("catalogNav",master); toggle("charactersNav",master);
   toggle("campaignName",!user?.is_anonymous); toggle("createCampaignButton",!user?.is_anonymous);
   itemPage=1;
   items = [];
@@ -1020,8 +1024,8 @@ async function assignItem() {
   finally {button.disabled=false;}
 }
 function showPage(id) {
-  if(!master && ["catalog","characters"].includes(id)) id="inventory";
-  ["catalog", "characters", "inventory", "equipment"]
+  if(!master && ["catalog","characters","bestiary","story"].includes(id)) id="inventory";
+  ["catalog", "characters", "inventory", "equipment", "bestiary", "story"]
     .forEach(p => toggle(p, p === id));
 }
 function showCatalog() { showPage("catalog"); }
@@ -1187,6 +1191,18 @@ async function importCompendium() {
     status.textContent = "Errore: " + error.message;
   }
 }
+
+let masterPageRequest=0;
+const enemyFields={kind:'Categoria',image:'URL immagine (facoltativo)',description:'Descrizione narrativa',hp:'PF',ac:'CA',initiative:'Iniziativa',movement:'Movimento',defense:'Difese e resistenze',attacks:'Attacchi e dadi',abilities:'Abilità passive e tecniche',phases:'Fasi',souls:'Anime comuni e superiori',loot:'Bottino',notes:'Comportamento e note Master'};
+const sessionFields={number:'Numero sessione',status:'Stato',story:'Canovaccio / testo da leggere',encounters:'Incontri e riferimenti al bestiario',notes:'Note riservate e appunti'};
+function masterButton(text,fn){const b=element('button',text);b.type='button';b.onclick=fn;return b;}
+async function masterWrite(table,action,row,cid){if(!master||campaign?.id!==cid)return false;let q=db.from(table);if(action==='insert')q=q.insert({...row,campaign_id:cid});else if(action==='update'){const {id,...rest}=row;q=q.update(rest).eq('id',id).eq('campaign_id',cid);}else q=q.delete().eq('id',row.id).eq('campaign_id',cid);const r=await q.select('id');if(r.error||!r.data?.length){alert(r.error?.message||'Operazione non autorizzata o record non trovato');return false;}return true;}
+function masterEditor(table,row,zones,refresh){if(!master||!campaign)return;const cid=campaign.id,d=document.createElement('dialog'),fields=table==='master_enemies'?enemyFields:table==='master_sessions'?sessionFields:{};d.className='master-dialog';d.append(element('h2',row.id?'Modifica':'Nuova voce'));const inputs={};function field(k,label,value,choices){const l=element('label',label);let i;if(choices){i=document.createElement('select');for(const [v,n] of choices)i.add(new Option(n,v));}else{i=document.createElement(['name','image','hp','ac','initiative','movement','number'].includes(k)?'input':'textarea');}i.value=value??'';l.append(i);d.append(l);inputs[k]=i;}
+field('name','Nome',row.name);if(table==='master_enemies')field('zone_id','Zona',row.zone_id||zones[0]?.id,zones.map(z=>[z.id,z.name]));for(const [k,l] of Object.entries(fields))field(k,l,row.definition?.[k],k==='kind'?[['Comune','Comune'],['Élite','Élite'],['Miniboss','Miniboss'],['Boss','Boss']]:k==='status'?[['Da iniziare','Da iniziare'],['In corso','In corso'],['Completata','Completata']]:null);
+const save=masterButton('Salva',async()=>{const name=inputs.name.value.trim();if(!name)return alert('Inserisci un nome.');const data={name};if(row.id)data.id=row.id;if(inputs.zone_id)data.zone_id=inputs.zone_id.value;if(Object.keys(fields).length)data.definition=Object.fromEntries(Object.keys(fields).map(k=>[k,inputs[k].value]));save.disabled=true;try{if(await masterWrite(table,row.id?'update':'insert',data,cid)){d.close();refresh();}}finally{save.disabled=false;}});d.append(save,masterButton('Annulla',()=>d.close()));d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
+async function masterRemove(table,row,refresh){if(!master||!campaign)return;const cid=campaign.id;if(confirm('Eliminare '+row.name+'?')&&await masterWrite(table,'delete',row,cid))refresh();}
+async function openMasterPage(page){if(!master||!campaign)return;showPage(page);const cid=campaign.id,request=++masterPageRequest,root=$(page+'Content');root.replaceChildren(element('p','Caricamento…'));const tables=page==='bestiary'?['master_zones','master_enemies']:['master_sessions'];const results=await Promise.all(tables.map(t=>db.from(t).select('*').eq('campaign_id',cid).order('name')));if(request!==masterPageRequest||!master||campaign?.id!==cid)return;root.replaceChildren();const error=results.find(r=>r.error);if(error){root.append(element('p','Errore: '+error.error.message));return;}const refresh=()=>openMasterPage(page);const zones=page==='bestiary'?results[0].data:[];const rows=results.at(-1).data;function card(row,table){const box=element('details',undefined,'panel master-entry');box.append(element('summary',row.name+(row.definition?.kind?' · '+row.definition.kind:row.definition?.status?' · '+row.definition.status:'')));const def=row.definition||{};if(def.image&&/^https?:\/\//i.test(def.image)){const img=document.createElement('img');img.src=def.image;img.alt=row.name;img.loading='lazy';img.referrerPolicy='no-referrer';box.append(img);}for(const [k,l] of Object.entries(table==='master_enemies'?enemyFields:sessionFields)){if(k==='image'||!def[k])continue;box.append(element('h4',l),element('p',def[k],'master-text'));}box.append(masterButton('Modifica',()=>masterEditor(table,row,zones,refresh)),masterButton('Duplica',()=>masterEditor(table,{...row,id:undefined,name:row.name+' (copia)'},zones,refresh)),masterButton('Elimina',()=>masterRemove(table,row,refresh)));return box;}
+if(page==='bestiary'){root.append(masterButton('Nuova zona',()=>masterEditor('master_zones',{},zones,refresh)));if(zones.length)root.append(masterButton('Nuovo nemico',()=>masterEditor('master_enemies',{},zones,refresh)));else root.append(element('p','Crea una zona per iniziare.'));for(const z of zones){const section=element('section',undefined,'panel');section.append(element('h3',z.name),masterButton('Rinomina zona',()=>masterEditor('master_zones',z,zones,refresh)),masterButton('Elimina zona',()=>masterRemove('master_zones',z,refresh)),masterButton('Aggiungi nemico',()=>masterEditor('master_enemies',{zone_id:z.id},zones,refresh)));for(const r of rows.filter(r=>r.zone_id===z.id))section.append(card(r,'master_enemies'));root.append(section);}}else{root.append(masterButton('Nuova sessione',()=>masterEditor('master_sessions',{},[],refresh)));for(const r of rows.sort((a,b)=>(Number(a.definition?.number)||0)-(Number(b.definition?.number)||0)))root.append(card(r,'master_sessions'));}}
 
 init();
 </script>
