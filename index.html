@@ -332,6 +332,12 @@ dialog::backdrop { background:#000b; }
     grid-template-rows:120px 24px 76px minmax(0,1fr) 56px 26px;
   }
 }
+
+/* V22.5.3: spell effect typography only */
+.item.card-spell .card-front .effects-row {color:#fff;font-size:calc(.78rem + 1pt);}
+.item.card-spell .card-front .effects-row > small {text-transform:uppercase;font-weight:bold;color:var(--gold);font-size:.78rem;}
+.item.card-spell .card-front .effects-row > div,
+.item.card-spell .card-front .effects-row > p {color:#fff;font-size:inherit;}
 </style>
 </head>
 <body>
