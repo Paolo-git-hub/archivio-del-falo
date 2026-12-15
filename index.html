@@ -306,6 +306,16 @@ dialog::backdrop { background:#000b; }
 .defense-controls .defense-note {grid-column:1/-1;line-height:1.4}
 @media(max-width:480px){.equip-summary .defense-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.defense-controls label:nth-child(3){grid-column:1/-1}}
 
+
+.defense-sections{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.defense-section{border:1px solid #554a36;border-radius:8px;padding:12px;min-width:0;background:var(--panel)}
+.defense-section h4{color:var(--gold);margin:0 0 10px;font-size:1rem}
+.defense-metrics,.portrait-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:left}
+.defense-metrics .panel,.portrait-metrics .panel{min-width:0;padding:9px;margin:0;overflow-wrap:anywhere}
+.portrait-metrics strong{display:block;color:var(--gold)}
+.portrait-metrics small{display:block}.portrait-summary{margin-top:16px;border-top:1px solid #554a36;padding-top:10px}.portrait-summary h3{margin:0 0 10px;font-size:1rem}
+.load-track{height:10px;border-radius:8px;background:#151513;overflow:hidden;grid-column:1/-1;border:1px solid #554a36}.load-fill{height:100%;transition:width .2s}.load-note{grid-column:1/-1;font-size:.8rem}
+@media(max-width:650px){.defense-sections{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1071,16 +1081,19 @@ async function loadEquipment(){
    const l=element('label',label+' (punteggio)');const inp=document.createElement('input');inp.type='number';inp.min=8;inp.max=99;inp.step=1;const v=aliases.map(k=>attrs[k]).find(x=>x!=null);inp.value=v??'';inp.placeholder='Inserisci '+label; l.append(inp);controls.append(l);inputs[key]=inp;
  }
  const shieldSelect=document.createElement('select');shieldSelect.add(new Option('Nessuno scudo pronto',''));const available=activeRows.filter(e=>e.row.items.category==='Scudi');for(const e of available)shieldSelect.add(new Option(e.row.items.name_it,e.slot));if(available.length===1)shieldSelect.value=available[0].slot;const shieldLabel=element('label','Scudo pronto all’uso');shieldLabel.append(shieldSelect);controls.append(shieldLabel,element('small','DES e COS inseriti qui sono un’anteprima locale, non modificano la scheda salvata.','defense-note'));
- const calc=element('div',undefined,'equip-summary');summary.append(calc);
+ const calc=element('div',undefined,'defense-sections');summary.append(calc);const quick=element('div',undefined,'portrait-summary');const quickGrid=element('div',undefined,'portrait-metrics');quick.append(element('h3','Riepilogo difensivo'),quickGrid);portrait.append(quick);
  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
  const mod=v=>v<20?Math.floor((v-10)/2):v<40?5+Math.floor((v-20)/5):9+Math.floor((v-40)/10);
  const fmt=v=>v==null?'—':Number(v.toFixed(2)).toLocaleString('it');
  const total=(arr,fn)=>{const vals=arr.map(fn);return vals.some(v=>v==null)?null:vals.reduce((a,b)=>a+b,0);};
- function refreshDefense(){calc.replaceChildren();const m=(label,value)=>{const box=element('div',undefined,'panel');box.append(element('small',label),element('strong',String(value)));calc.append(box);};
+ function refreshDefense(){calc.replaceChildren();quickGrid.replaceChildren();const groups={};for(const [key,title] of [['passive','Difesa passiva'],['shield','Blocco con scudo'],['mobility','Mobilità e carico'],['reaction','Reazioni difensive']]){const section=element('section',undefined,'defense-section'),grid=element('div',undefined,'defense-metrics');section.append(element('h4',title),grid);calc.append(section);groups[key]=grid;}const add=(root,label,value)=>{const box=element('div',undefined,'panel');box.append(element('small',label),element('strong',String(value)));root.append(box);};const m=(label,value)=>{const group=label.startsWith('Armatura')||label==='CA base'?'passive':label.startsWith('Blocco')||label.startsWith('Protezione')?'shield':['Schivata','Recupero reazione','Parata con scudo'].includes(label)?'reaction':'mobility';add(groups[group],label,value);if(['CA base','Carico','Fascia','Movimento','Recupero reazione','Armatura · Fisico'].includes(label))add(quickGrid,label,value);};
  const score=k=>{const n=number(inputs[k].value);return n!=null&&Number.isInteger(n)&&n>=8&&n<=99?n:null;};const des=score('dexterity'),cos=score('constitution');const dm=des==null?null:mod(des);
- const w=total(activeRows.map(e=>e.row.items),t=>number(t.weight));const max=cos==null?null:20+2*cos;const ratio=w==null||max==null?null:100*w/max;const band=ratio==null?null:ratio<=25?0:ratio<=50?1:ratio<=100?2:3;
+ const w=sum(activeRows.map(e=>e.row.items),'weight');const unknownWeights=activeRows.filter(e=>number(e.row.items.weight)==null&&!e.slot.startsWith('ring'));const max=cos==null?null:20+2*cos;const ratio=w==null||max==null?null:100*w/max;const band=ratio==null?null:ratio<=25?0:ratio<=50?1:ratio<=100?2:3;
  const sh=available.find(e=>e.slot===shieldSelect.value)?.row.items;const type=sh?shieldTypes[sh.source_id]:null;const sb=!sh?0:type==null?null:['small','special'].includes(type)?1:2;
  m('CA base',dm==null||sb==null?'—':10+dm+sb);m('Peso / carico massimo',fmt(w)+' / '+fmt(max));m('Carico',ratio==null?'—':fmt(ratio)+'%');m('Fascia',band==null?'—':['Leggero','Medio','Pesante','Sovraccarico'][band]);m('Movimento',band==null?'—':[12,9,6,3][band]+' m');m('Schivata',dm==null||band==null?'—':band===3?'Non disponibile':'1d20 '+((dm+[4,2,-2][band])>=0?'+':'')+(dm+[4,2,-2][band]));m('Recupero reazione',des==null||band==null?'—':Math.max(1,(des<10?4:des<20?3:des<40?2:1)+[-1,0,1,2][band])+' turni');m('Parata con scudo',!sh?'—':type==='great'?'Non disponibile':dm==null||!type?'—':'1d20 '+((dm+(type==='special'?4:type==='small'?2:0))>=0?'+':'')+(dm+(type==='special'?4:type==='small'?2:0)));
+ if(!sh)groups.shield.append(element('small','Nessuno scudo pronto all’uso.','load-note'));
+ if(ratio!=null){const track=element('div',undefined,'load-track'),fill=element('div',undefined,'load-fill');fill.style.width=Math.min(100,Math.max(0,ratio))+'%';fill.style.background=['#70945b','#c4a35e','#c47c42','#b54b43'][band];track.setAttribute('role','progressbar');track.setAttribute('aria-label','Carico equipaggiato');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax',String(Math.max(100,ratio)));track.setAttribute('aria-valuenow',String(ratio));track.append(fill);groups.mobility.append(track);}
+ if(unknownWeights.length)groups.mobility.append(element('small','Peso parziale: valori mancanti per '+unknownWeights.map(e=>e.row.items.name_it).join(', ')+'.','load-note'));
  for(const [label,key,orig,shieldKey] of [['Fisico','physical_defense',null,'physical_defense'],['Arcano','arcane_defense',null,'arcane_defense'],['Magia','arcane_defense','MAG_DEF','magic_defense'],['Fuoco','arcane_defense','FIRE_DEF','fire_defense'],['Fulmine','arcane_defense','LITNG_DEF','lightning_defense']]){
  const raw=total(armor,t=>number(orig?t.original_stats?.[orig]??t[key]:t[key]));const r=raw==null?null:raw/(raw+200);const block=sh?number(shieldKey==='physical_defense'||shieldKey==='arcane_defense'?sh[shieldKey]:sh.original_stats?.[shieldKey]??sh.arcane_defense):0;
  m('Armatura · '+label,r==null?'—':fmt(100*r)+'%');if(sh){m('Blocco · '+label,block==null?'—':fmt(block)+'%');m('Protezione combinata · '+label,r==null||block==null?'—':fmt(100*(1-(1-r)*(1-block/100)))+'%');}}
