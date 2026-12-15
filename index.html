@@ -338,6 +338,11 @@ dialog::backdrop { background:#000b; }
 .item.card-spell .card-front .effects-row > small {text-transform:uppercase;font-weight:bold;color:var(--gold);font-size:.78rem;}
 .item.card-spell .card-front .effects-row > div,
 .item.card-spell .card-front .effects-row > p {color:#fff;font-size:inherit;}
+/* V22.5.4: inventory item search */
+.loot-search-row {display:flex;align-items:center;gap:8px;}
+.loot-search-row #lootItem {flex:1;min-width:0;width:auto;}
+.loot-search-row #lootSearchToggle {flex:0 0 44px;width:44px;display:grid;place-items:center;padding:10px;}
+#lootSearchCount:not(.hidden) {display:block;margin:0 0 10px;color:var(--gold);}
 </style>
 </head>
 <body>
@@ -468,7 +473,9 @@ dialog::backdrop { background:#000b; }
       <h2>Inventario</h2>
       <select id="characterSelect" onchange="loadInventory()"></select>
       <div id="lootEditor" class="panel hidden">
-        <select id="lootItem"></select>
+        <div class="loot-search-row"><button type="button" id="lootSearchToggle" aria-label="Cerca oggetto" aria-expanded="false" aria-controls="lootSearch" onclick="toggleLootSearch()"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button><select id="lootItem" aria-label="Oggetto da assegnare"></select></div>
+        <input id="lootSearch" class="hidden" type="search" placeholder="Cerca per nome..." aria-label="Cerca per nome oggetto" oninput="filterLootItems()" autocomplete="off">
+        <small id="lootSearchCount" class="hidden" aria-live="polite"></small>
         <input id="quantity" type="number" min="1" value="1">
         <button id="assignButton" onclick="assignItem()">Assegna oggetto</button><p id="assignStatus" role="status" aria-live="polite"></p>
       </div>
@@ -571,6 +578,7 @@ async function selectCampaign() {
   toggle("campaignName",!user?.is_anonymous); toggle("createCampaignButton",!user?.is_anonymous);
   itemPage=1;
   items = [];
+  $("lootSearch").value=""; filterLootItems();
   characters = [];
   if (campaign) {
     await loadAbilityLibrary();
@@ -589,7 +597,7 @@ async function loadItems() {
     .order("name_it");
   if (!check(result)) return;
   items = result.data;
-  options("lootItem", items, i => i.name_it);
+  filterLootItems();
   renderItems();
 }
 async function createItem() {
@@ -1034,6 +1042,24 @@ async function loadInventory() {
       $("inventoryList").append(c);
     }
   });
+}
+function normalizeLootName(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’‘]/g,"'");
+}
+function filterLootItems() {
+  const select=$("lootItem"), previous=select.value;
+  const query=normalizeLootName($("lootSearch").value).trim();
+  const matches=items.filter(i=>i.campaign_id===campaign?.id && query.split(/\s+/).every(word=>normalizeLootName(i.name_it+' '+(i.name_en||'')).includes(word)));
+  options("lootItem",matches,i=>i.name_it);
+  if(matches.some(i=>i.id===previous)) select.value=previous;
+  else {select.add(new Option(matches.length?'Seleziona oggetto…':'Nessun oggetto trovato',''),0); select.value='';}
+  $("lootSearchCount").textContent=matches.length+' oggetti trovati';
+}
+function toggleLootSearch() {
+  const input=$("lootSearch"), open=input.classList.contains('hidden');
+  toggle('lootSearch',open); toggle('lootSearchCount',open);
+  $("lootSearchToggle").setAttribute('aria-expanded',String(open));
+  if(open) input.focus(); else {input.value='';filterLootItems();}
 }
 async function assignItem() {
   const status=$("assignStatus"), button=$("assignButton");
