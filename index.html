@@ -801,8 +801,7 @@ function card(item, quantity, inventoryRow) {
 
   if (family === "spell") {
     const rule=spellRule(item);
-    effects.append(element("small",rule.type||"EFFETTO GDR"),element("div",rule.effect||"Da definire"),element("p","Durata: "+(rule.duration||"—")+" · Bersaglio: "+(rule.range||"—")),element("p","Attivazione: 1 azione. Regole comuni: vedi retro."));
-    back.append(element("h4","Regole GDR"),element("p","CD = 8 + competenza + mod. INT/FED/CAR. Attacco = 1d20 + competenza + mod. pertinente. Danno base: dadi × amplificazione + modificatore; bonus dei buff e danni periodici non amplificati. Area: coinvolge anche alleati salvo indicazione diversa. Effetti identici non cumulabili; un solo buff arma e uno scudo. Durata in turni del lanciatore, incluso quello di lancio; gli effetti periodici sui bersagli scadono dopo i rispettivi turni. Protezioni a dadi dopo scudo e armatura, minimo zero. Cure non oltre PF massimi."));
+    effects.append(element("small",rule.type||"EFFETTO GDR"),element("div",rule.effect||"Da definire"),element("p","Durata: "+(rule.duration||"—")+" · Bersaglio: "+(rule.range||"—")),element("p","Attivazione: 1 azione."));
   }
   if (family === "consumable") {
     effects.append(element("small", "EFFETTO"), element("div", item.custom_stats?.card_modifiers?.consumable_effect ?? item.original_stats?.consumable_effect ?? "Da definire"));
