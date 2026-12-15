@@ -299,6 +299,13 @@ dialog::backdrop { background:#000b; }
 .ability-group-passive {flex-direction:column; flex-wrap:nowrap; align-items:center; align-content:normal;}
 .ability-group-passive small {flex-basis:auto;}
 .ability-group-passive .ability-link {width:100%; max-width:220px;}
+
+.equip-summary .defense-controls {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start;min-width:0}
+.defense-controls label {display:block;min-width:0;margin:0}
+.defense-controls input,.defense-controls select {display:block;width:100%;min-width:0;box-sizing:border-box;margin:6px 0 0}
+.defense-controls .defense-note {grid-column:1/-1;line-height:1.4}
+@media(max-width:480px){.equip-summary .defense-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.defense-controls label:nth-child(3){grid-column:1/-1}}
+
 </style>
 </head>
 <body>
@@ -1058,12 +1065,12 @@ async function loadEquipment(){
 
  summary.append(element('h3','Difesa e mobilità · Regolamento 2.3'));
  const shieldTypes={"ds1_weapon_1400000": "medium", "ds1_weapon_1401000": "medium", "ds1_weapon_1402000": "medium", "ds1_weapon_1403000": "small", "ds1_weapon_1404000": "special", "ds1_weapon_1405000": "special", "ds1_weapon_1406000": "small", "ds1_weapon_1408000": "small", "ds1_weapon_1409000": "small", "ds1_weapon_1410000": "medium", "ds1_weapon_1411000": "small", "ds1_weapon_1450000": "medium", "ds1_weapon_1451000": "medium", "ds1_weapon_1452000": "medium", "ds1_weapon_1453000": "medium", "ds1_weapon_1454000": "medium", "ds1_weapon_1455000": "medium", "ds1_weapon_1456000": "medium", "ds1_weapon_1457000": "medium", "ds1_weapon_1460000": "medium", "ds1_weapon_1461000": "medium", "ds1_weapon_1462000": "medium", "ds1_weapon_1470000": "medium", "ds1_weapon_1471000": "medium", "ds1_weapon_1472000": "medium", "ds1_weapon_1473000": "medium", "ds1_weapon_1474000": "medium", "ds1_weapon_1475000": "medium", "ds1_weapon_1476000": "medium", "ds1_weapon_1477000": "medium", "ds1_weapon_1478000": "medium", "ds1_weapon_1500000": "great", "ds1_weapon_1501000": "great", "ds1_weapon_1502000": "great", "ds1_weapon_1503000": "great", "ds1_weapon_1505000": "great", "ds1_weapon_1506000": "great", "ds1_weapon_1507000": "great", "ds1_weapon_9000000": "medium", "ds1_weapon_9002000": "medium", "ds1_weapon_9003000": "great", "ds1_weapon_9001000": "medium", "ds1_weapon_9014000": "great"};
- const controls=element('div',undefined,'panel');summary.append(controls);
+ const controls=element('div',undefined,'panel defense-controls');summary.append(controls);
  const inputs={}; const attrs=character.attributes||{};
  for(const [key,label,aliases] of [['dexterity','DES',['dexterity','DES','des']],['constitution','COS',['constitution','COS','cos']]]){
    const l=element('label',label+' (punteggio)');const inp=document.createElement('input');inp.type='number';inp.min=8;inp.max=99;inp.step=1;const v=aliases.map(k=>attrs[k]).find(x=>x!=null);inp.value=v??'';inp.placeholder='Inserisci '+label; l.append(inp);controls.append(l);inputs[key]=inp;
  }
- const shieldSelect=document.createElement('select');shieldSelect.add(new Option('Nessuno scudo pronto',''));const available=activeRows.filter(e=>e.row.items.category==='Scudi');for(const e of available)shieldSelect.add(new Option(e.row.items.name_it,e.slot));if(available.length===1)shieldSelect.value=available[0].slot;controls.append(element('small','Scudo pronto all’uso'),shieldSelect,element('small','DES e COS inseriti qui sono un’anteprima locale, non modificano la scheda salvata.'));
+ const shieldSelect=document.createElement('select');shieldSelect.add(new Option('Nessuno scudo pronto',''));const available=activeRows.filter(e=>e.row.items.category==='Scudi');for(const e of available)shieldSelect.add(new Option(e.row.items.name_it,e.slot));if(available.length===1)shieldSelect.value=available[0].slot;const shieldLabel=element('label','Scudo pronto all’uso');shieldLabel.append(shieldSelect);controls.append(shieldLabel,element('small','DES e COS inseriti qui sono un’anteprima locale, non modificano la scheda salvata.','defense-note'));
  const calc=element('div',undefined,'equip-summary');summary.append(calc);
  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
  const mod=v=>v<20?Math.floor((v-10)/2):v<40?5+Math.floor((v-20)/5):9+Math.floor((v-40)/10);
