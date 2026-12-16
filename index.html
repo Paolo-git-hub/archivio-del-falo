@@ -343,6 +343,8 @@ dialog::backdrop { background:#000b; }
 .loot-search-row #lootItem {flex:1;min-width:0;width:auto;}
 .loot-search-row #lootSearchToggle {flex:0 0 44px;width:44px;display:grid;place-items:center;padding:10px;}
 #lootSearchCount:not(.hidden) {display:block;margin:0 0 10px;color:var(--gold);}
+
+.damage-calculator{grid-column:1/-1}.damage-controls{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:12px;align-items:end}.damage-controls label{min-width:0}.damage-controls input:not([type=checkbox]),.damage-controls select{display:block;width:100%;box-sizing:border-box;margin:6px 0 0}.damage-controls .damage-check{display:flex;align-items:center;gap:8px;min-height:44px}.damage-check input{width:auto;margin:0;accent-color:#c4a35e}.damage-result{display:block;color:var(--gold);font-size:1.6rem;margin:14px 0 6px}.damage-calculator small{display:block;line-height:1.5}.damage-note{opacity:.8;margin-top:8px}@media(max-width:600px){.damage-controls{grid-template-columns:1fr 1fr}.damage-check{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -1145,6 +1147,26 @@ async function loadEquipment(){
  const mod=v=>v<20?Math.floor((v-10)/2):v<40?5+Math.floor((v-20)/5):9+Math.floor((v-40)/10);
  const fmt=v=>v==null?'—':Number(v.toFixed(2)).toLocaleString('it');
  const total=(arr,fn)=>{const vals=arr.map(fn);return vals.some(v=>v==null)?null:vals.reduce((a,b)=>a+b,0);};
+ const damageBox=element('section',undefined,'defense-section damage-calculator');
+ damageBox.append(element('h4','Calcolatore del danno subito'));
+ const damageControls=element('div',undefined,'damage-controls');
+ const damageInput=document.createElement('input');damageInput.type='number';damageInput.min='0';damageInput.step='1';damageInput.placeholder='Es. 20';
+ const damageLabel=element('label','Danno ricevuto');damageLabel.append(damageInput);
+ const damageType=document.createElement('select');for(const t of ['Fisico','Magia','Fuoco','Fulmine','Arcano'])damageType.add(new Option(t,t));
+ const typeLabel=element('label','Tipo di danno');typeLabel.append(damageType);
+ const blocked=document.createElement('input');blocked.type='checkbox';const blockLabel=element('label',undefined,'damage-check');blockLabel.append(blocked,document.createTextNode(' Danno bloccato con lo scudo'));
+ damageControls.append(damageLabel,typeLabel,blockLabel);damageBox.append(damageControls);
+ const damageResult=element('strong','—','damage-result'),damageDetail=element('small','Inserisci il danno ricevuto.');damageResult.setAttribute('aria-live','polite');damageBox.append(damageResult,damageDetail,element('small','Arrotondamento all’intero più vicino, solo alla fine. Non consuma reazioni né modifica i PF.','damage-note'));summary.append(damageBox);
+ const damageStats=new Map();
+ function refreshDamage(){
+ const shieldReady=available.some(e=>e.slot===shieldSelect.value);blocked.disabled=!shieldReady;if(!shieldReady)blocked.checked=false;
+ const n=number(damageInput.value),v=damageStats.get(damageType.value);
+ if(n==null||n<0||!Number.isInteger(n)){damageResult.textContent='—';damageDetail.textContent='Inserisci un danno intero non negativo.';return;}
+ if(!v||v.r==null||v.r<0||v.r>=1||(blocked.checked&&(v.block==null||v.block<0||v.block>100))){damageResult.textContent='—';damageDetail.textContent='Valori di protezione mancanti o non validi.';return;}
+ const afterShield=n*(1-(blocked.checked?v.block:0)/100), residual=afterShield*(1-v.r), result=Math.round(residual);
+ damageResult.textContent=result+' PV subiti';damageDetail.textContent='Danno iniziale: '+fmt(n)+' · Dopo scudo: '+fmt(afterShield)+' · Dopo armatura: '+fmt(residual)+' · Danno evitato: '+fmt(n-result);
+ }
+ damageInput.oninput=refreshDamage;damageType.onchange=refreshDamage;blocked.onchange=refreshDamage;
  function refreshDefense(){calc.replaceChildren();quickGrid.replaceChildren();const groups={};for(const [key,title] of [['passive','Difesa passiva'],['shield','Blocco con scudo'],['mobility','Mobilità e carico'],['reaction','Reazioni difensive']]){const section=element('section',undefined,'defense-section'),grid=element('div',undefined,'defense-metrics');section.append(element('h4',title),grid);calc.append(section);groups[key]=grid;}const add=(root,label,value)=>{const box=element('div',undefined,'panel');box.append(element('small',label),element('strong',String(value)));root.append(box);};const m=(label,value)=>{const group=label.startsWith('Armatura')||label==='CA base'?'passive':label.startsWith('Blocco')||label.startsWith('Protezione')?'shield':['Schivata','Recupero reazione','Parata con scudo'].includes(label)?'reaction':'mobility';add(groups[group],label,value);if(['CA base','Carico','Fascia','Movimento','Recupero reazione','Armatura · Fisico'].includes(label))add(quickGrid,label,value);};
  const score=k=>{const n=number(inputs[k].value);return n!=null&&Number.isInteger(n)&&n>=8&&n<=99?n:null;};const des=score('dexterity'),cos=score('constitution');const dm=des==null?null:mod(des);
  const w=sum(activeRows.map(e=>e.row.items),'weight');const unknownWeights=activeRows.filter(e=>number(e.row.items.weight)==null&&!e.slot.startsWith('ring'));const max=cos==null?null:20+2*cos;const ratio=w==null||max==null?null:100*w/max;const band=ratio==null?null:ratio<=25?0:ratio<=50?1:ratio<=100?2:3;
@@ -1155,7 +1177,9 @@ async function loadEquipment(){
  if(unknownWeights.length)groups.mobility.append(element('small','Peso parziale: valori mancanti per '+unknownWeights.map(e=>e.row.items.name_it).join(', ')+'.','load-note'));
  for(const [label,key,orig,shieldKey] of [['Fisico','physical_defense',null,'physical_defense'],['Arcano','arcane_defense',null,'arcane_defense'],['Magia','arcane_defense','MAG_DEF','magic_defense'],['Fuoco','arcane_defense','FIRE_DEF','fire_defense'],['Fulmine','arcane_defense','LITNG_DEF','lightning_defense']]){
  const raw=total(armor,t=>number(orig?t.original_stats?.[orig]??t[key]:t[key]));const r=raw==null?null:raw/(raw+200);const block=sh?number(shieldKey==='physical_defense'||shieldKey==='arcane_defense'?sh[shieldKey]:sh.original_stats?.[shieldKey]??sh.arcane_defense):0;
+ damageStats.set(label,{r,block});
  m('Armatura · '+label,r==null?'—':fmt(100*r)+'%');if(sh){m('Blocco · '+label,block==null?'—':fmt(block)+'%');m('Protezione combinata · '+label,r==null||block==null?'—':fmt(100*(1-(1-r)*(1-block/100)))+'%');}}
+ refreshDamage();
  }
  for(const inp of Object.values(inputs))inp.oninput=refreshDefense;shieldSelect.onchange=refreshDefense;refreshDefense();
  $('equipmentStatus').textContent='Calcoli base F/G; requisiti, anelli, abilità e potenziamenti speciali non applicati automaticamente. Seleziona lo scudo pronto e inserisci i punteggi mancanti.';
