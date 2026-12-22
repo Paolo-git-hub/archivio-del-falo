@@ -349,6 +349,9 @@ dialog::backdrop { background:#000b; }
 .v24-enemy-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.v24-enemy-block{min-width:0}.v24-enemy-line{margin:5px 0;white-space:pre-wrap}.v24-enemy-line p{margin:0;line-height:1.55}.v24-enemy-line button{padding:3px 6px;margin:0 2px;color:#d8b8ff}.v24-combat{width:100%;max-width:100%;margin-top:12px}.v24-field{display:block;margin:8px 0;color:var(--gold)}.v24-field input,.v24-field textarea,.v24-field select{display:block;margin:5px 0 0;width:100%;color:#e5dfd3}.v24-scene-tools{justify-content:flex-end}.v24-scene-tools button,.v24-enemy-block button,.gm-block>button{padding:6px 10px}.v24-qa{border:1px solid #536478;border-radius:6px;padding:8px;margin:6px 0}.v24-qa summary{cursor:pointer;color:#a8c8ed}.v24-loot-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;border-top:1px solid #4d6452;padding:10px 0;align-items:center}.v24-loot-row small{color:#c1d5c6}.v24-loot-row .gm-actions{grid-column:1/-1;margin:0}.v24-collected{opacity:.7}.v24-goods{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:12px}.v24-good{border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;background:#191916}.v24-good img{width:80px;height:80px;object-fit:contain}.v24-good button{width:100%}.v24-merchant-rel{display:grid;grid-template-columns:1fr 1fr 1fr auto;align-items:center;gap:10px;border-top:1px solid var(--border);padding:8px 0}.v24-merchant-rel input[type=checkbox],dialog input[type=checkbox]{width:auto;margin:0 5px 0 0}.v24-merchant-rel select{margin:0}.v24-edit-row{border:1px solid var(--border);padding:10px;border-radius:6px;margin:8px 0}.v24-field textarea{min-height:110px}.gm-scene>summary{cursor:pointer}.gm-block p{white-space:pre-wrap}.gm-block .v24-enemy-line p{white-space:pre-wrap}button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:650px){.v24-enemy-grid{grid-template-columns:1fr}.v24-merchant-rel{grid-template-columns:1fr 1fr}.v24-loot-row{grid-template-columns:1fr}.v24-goods{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .defense-save-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.defense-save-bar button{padding:7px 12px;width:auto}.defense-save-bar small{flex:1;min-width:170px;color:#d4cbb9}.defense-save-bar button:disabled{opacity:.55;cursor:wait}
+
+/* V24.2 quest steps */
+.v242-quest{margin:14px 0}.v242-quest h3{margin:12px 0 6px}.v242-hint{opacity:.8;font-size:.88rem}.v242-step,.v242-original{border:1px solid var(--border);border-radius:7px;margin:9px 0;background:#191916}.v242-step>summary,.v242-original>summary{cursor:pointer;padding:12px;color:var(--gold);font-weight:bold}.v242-step[open]>summary{border-bottom:1px solid var(--border)}.v242-step-body{padding:10px 12px}.v242-step-body>.gm-block{margin:9px 0}.v242-original{margin-top:16px;padding:0 10px 8px}.v242-original>summary{font-size:.88rem;opacity:.85}.v242-step-body p{white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -1357,8 +1360,8 @@ function v24EditScene(row,scene,only,after){const cid=campaign.id;v24Dialog(only
  for(const k of only?[only]:Object.keys(labels)){if(['qa','encounter_slots','loot'].includes(k))listEditor(k);else fields[k]=v24Field(d,labels[k],scene[k]||'',k==='title'?'text':'textarea');}
  d.append(element('small','Le modifiche riguardano solo questa scena. I bottini già registrati non vengono cancellati.'));
  v24Action(d,'Salva solo questa sezione',async()=>{const fresh=await v24Fresh('master_sessions',row.id,cid);const arr=v24Scenes(fresh.definition);const idx=arr.findIndex(x=>x.id===scene.id);if(idx<0)throw Error('Scena non trovata');const old=arr[idx],next={...old};for(const k of [...Object.keys(fields),...Object.keys(readers)]){const fallback=readers[k]?[]:'';if(v24Stable(old[k]??fallback)!==v24Stable(scene[k]??fallback))throw Error('Sezione modificata altrove: riaprila.');if(readers[k]){const a=readers[k]();if(k==='qa'&&a.some(x=>!x.q.trim()||!x.a.trim()))throw Error('Completa domanda e risposta');if(k==='encounter_slots'&&(a.some(x=>!x.name.trim()||!Number.isInteger(+x.count)||+x.count<1||+x.count>30)||new Set(a.map(x=>x.name)).size!==a.length))throw Error('Nome/quantità non validi o duplicati');if(k==='loot'){for(const x of a){if(!x.name||!Number.isInteger(+x.qty)||+x.qty<1||!v24Item(x))throw Error('Bottino non valido o carta non trovata: '+x.name);}if(new Set(a.map(x=>x.id)).size!==a.length)throw Error('ID bottini duplicati');const ledger=v24Err(await db.from('v24_loot_ledger').select('*').eq('campaign_id',cid));for(const l of ledger.filter(l=>l.source_key.startsWith(`scene:${row.id}:${scene.id}:`))){const x=a.find(x=>v24SceneKey(row.id,scene.id,x)===l.source_key);if(!x||v24Item(x)?.id!==l.item_id||+x.qty!==l.total)throw Error('Non puoi rimuovere o cambiare un bottino già registrato.');}}next[k]=a;}else next[k]=fields[k].value.trim();}if(!next.title)throw Error('Titolo obbligatorio');next.enemies=(next.encounter_slots||[]).map(x=>x.name);arr[idx]=next;await v24Patch('master_sessions',fresh,{...fresh.definition,scenes_v23:arr,story:v24PlainStory(arr)});row.definition=fresh.definition;d.close();after(next);});});}
-function v24SceneRender(sceneEl,s,row,index){sceneEl.replaceChildren(element('summary',`${index+1} · ${s.title}`));const actions=element('div',undefined,'gm-actions v24-scene-tools');sceneEl.append(actions,);const redraw=n=>{v24SceneRender(sceneEl,n,row,index);sceneEl.open=true;};actions.append(masterButton('Modifica scena',()=>v24EditScene(row,s,null,redraw)));for(const [k,t,l] of [['narr','narrative','Narrazione'],['dialog','dialogue','Dialoghi'],['note','note','Note Master'],['roll','roll','Prove e tiri']]){if(!s[k])continue;const b=gmBlock(l,s[k],t);b.append(masterButton('Modifica',()=>v24EditScene(row,s,k,redraw)));sceneEl.append(b);}if(s.qa?.length){const b=gmBlock('Domande dei giocatori','Aprire solo la risposta pertinente.','dialogue');for(const q of s.qa){const det=element('details',undefined,'v24-qa');det.append(element('summary',q.q),element('p',q.a));b.append(det);}b.append(masterButton('Modifica domande',()=>v24EditScene(row,s,'qa',redraw)));sceneEl.append(b);}if(s.encounter_slots?.length){const b=gmBlock('Scontri','Ogni avversario ha PF e registro indipendenti.','combat');for(const e of s.encounter_slots){const r=element('div',undefined,'gm-actions');for(let j=1;j<=Number(e.count);j++)r.append(masterButton(`${e.name}${e.count>1?' · '+j:''}`,()=>s2Enemy(e.name,`${row.id}:${s.id}:${e.name}:${j}`,row.id)));b.append(r);}b.append(masterButton('Modifica nemici',()=>v24EditScene(row,s,'encounter_slots',redraw)));sceneEl.append(b);}if(s.loot?.length){const b=gmBlock('Bottino','Quantità condivise; il registro impedisce assegnazioni oltre il totale.','loot');for(const o of s.loot)v24LedgerLoot(b,v24SceneKey(row.id,s.id,o),o);b.append(masterButton('Modifica bottino',()=>v24EditScene(row,s,'loot',redraw)));sceneEl.append(b);}if(s.merchant_key)sceneEl.append(masterButton('Apri mercante',()=>v24OpenMerchants(s.merchant_key)));}
-function s2Story(box,def,row){gmMaps(box,row);box.append(element('p','Sessione 2 · '+(def.status||'Da iniziare')+' · V24.1'));const scenes=v24Scenes(def);if(!scenes.length){box.append(element('p','Nessuna scena strutturata: importa il pacchetto privato V24.'));return;}const toc=element('div',undefined,'gm-toc');box.append(toc);scenes.forEach((s,i)=>{const det=element('details',undefined,'gm-scene');v24SceneRender(det,s,row,i);toc.append(masterButton(String(i+1),()=>{det.open=true;det.scrollIntoView({block:'start'});}));box.append(det);});}
+function v242OriginalSceneRender(sceneEl,s,row,index){sceneEl.replaceChildren(element('summary',`${index+1} · ${s.title}`));const actions=element('div',undefined,'gm-actions v24-scene-tools');sceneEl.append(actions,);const redraw=n=>{v24SceneRender(sceneEl,n,row,index);sceneEl.open=true;};actions.append(masterButton('Modifica scena',()=>v24EditScene(row,s,null,redraw)));for(const [k,t,l] of [['narr','narrative','Narrazione'],['dialog','dialogue','Dialoghi'],['note','note','Note Master'],['roll','roll','Prove e tiri']]){if(!s[k])continue;const b=gmBlock(l,s[k],t);b.append(masterButton('Modifica',()=>v24EditScene(row,s,k,redraw)));sceneEl.append(b);}if(s.qa?.length){const b=gmBlock('Domande dei giocatori','Aprire solo la risposta pertinente.','dialogue');for(const q of s.qa){const det=element('details',undefined,'v24-qa');det.append(element('summary',q.q),element('p',q.a));b.append(det);}b.append(masterButton('Modifica domande',()=>v24EditScene(row,s,'qa',redraw)));sceneEl.append(b);}if(s.encounter_slots?.length){const b=gmBlock('Scontri','Ogni avversario ha PF e registro indipendenti.','combat');for(const e of s.encounter_slots){const r=element('div',undefined,'gm-actions');for(let j=1;j<=Number(e.count);j++)r.append(masterButton(`${e.name}${e.count>1?' · '+j:''}`,()=>s2Enemy(e.name,`${row.id}:${s.id}:${e.name}:${j}`,row.id)));b.append(r);}b.append(masterButton('Modifica nemici',()=>v24EditScene(row,s,'encounter_slots',redraw)));sceneEl.append(b);}if(s.loot?.length){const b=gmBlock('Bottino','Quantità condivise; il registro impedisce assegnazioni oltre il totale.','loot');for(const o of s.loot)v24LedgerLoot(b,v24SceneKey(row.id,s.id,o),o);b.append(masterButton('Modifica bottino',()=>v24EditScene(row,s,'loot',redraw)));sceneEl.append(b);}if(s.merchant_key)sceneEl.append(masterButton('Apri mercante',()=>v24OpenMerchants(s.merchant_key)));}
+function s2Story(box,def,row){gmMaps(box,row);box.append(element('p','Sessione 2 · '+(def.status||'Da iniziare')+' · V24.2'));box.append(masterButton('Aggiorna solo le missioni dei mercanti · V24.2',()=>v242ImportQuests(row)));const scenes=v24Scenes(def);if(!scenes.length){box.append(element('p','Nessuna scena strutturata: importa il pacchetto privato V24.'));return;}const toc=element('div',undefined,'gm-toc');box.append(toc);scenes.forEach((s,i)=>{const det=element('details',undefined,'gm-scene');v24SceneRender(det,s,row,i);toc.append(masterButton(String(i+1),()=>{det.open=true;det.scrollIntoView({block:'start'});}));box.append(det);});}
 function gmStory(box,def,row){if(Number(def.number)===2)return s2Story(box,def,row);gmStoryLegacy(box,def,row);const raw=String(def.story||''),parts=raw.split(/---\s*Pagina\s*(\d+)\s*---/i);const entries=parts.length>1?Array.from({length:Math.floor(parts.length/2)},(_,i)=>({idx:i*2+2,page:parts[i*2+1],text:parts[i*2+2]})).filter(x=>x.text.trim()):[{idx:0,page:'',text:raw}];const rendered=Array.from(box.children).filter(x=>x.classList.contains('gm-scene'));rendered.forEach((el,i)=>{const entry=entries[i];if(!entry)return;el.insertBefore(masterButton('Modifica questa sottosezione',()=>v24Dialog('Modifica · '+(entry.page?'Pagina '+entry.page:'Sezione'),d=>{const input=v24Field(d,'Testo della sottosezione',entry.text,'textarea');input.rows=18;v24Action(d,'Salva sottosezione',async()=>{const fresh=await v24Fresh('master_sessions',row.id);const a=String(fresh.definition.story||'').split(/---\s*Pagina\s*(\d+)\s*---/i);if(a[entry.idx]!==entry.text)throw Error('Testo modificato altrove: riapri la sessione.');a[entry.idx]=input.value;const story=a.length===1?a[0]:a[0]+Array.from({length:(a.length-1)/2},(_,j)=>`--- Pagina ${a[j*2+1]} ---${a[j*2+2]}`).join('');await v24Patch('master_sessions',fresh,{...fresh.definition,story});d.close();openMasterPage('story');});})),el.children[1]||null);});}
 // Enemy display: retain actual saved text, format each attack and ability on a separate line.
 function v24Lines(text){return String(text??'').split(/\n+|;\s*(?=\S)/).map(x=>x.trim()).filter(Boolean);}
@@ -1404,6 +1407,96 @@ function v24EditDrops(row){v24Dialog('Modifica tabella drop · '+row.name,d=>{co
 function v24LegacyLinks(scene,page,row){const names={6:['Non Morto disarmato'],8:['Demone del Rifugio'],9:['Non Morto arciere'],10:['Non Morto con spada'],13:['Non Morto con spada','Non Morto arciere','Soldato con scudo'],14:['Demone del Rifugio']};const n=Math.max(1,characters.length||5);const loot={5:[{id:'o1',name:'Chiave della cella',source_id:'ds1_item_2010',qty:1}],11:[{id:'o4-estus',name:'Fiaschetta Estus',source_id:'ds1_item_200',qty:n},{id:'o4-key',name:'Chiave Est del Rifugio',source_id:'ds1_item_2012',qty:1}],14:[{id:'o6-key',name:'Grande Chiave del Pellegrino',source_id:'ds1_item_2011',qty:1},{id:'o6-humanity',name:'Umanità',source_id:'ds1_item_500',qty:n}],15:[{id:'o7',name:'Anima di non morto perduto',source_id:'ds1_item_400',qty:1}]};const bar=element('div',undefined,'gm-actions');for(const name of names[page]||[])bar.append(masterButton('Nemico · '+name,()=>v24OpenLegacyEnemy(name)));if(bar.childNodes.length)scene.append(bar);if(loot[page]){const b=gmBlock('Bottino previsto','Per consegne della sessione già giocata, usa “Già consegnato in passato” per non duplicare gli inventari.','loot');for(const o of loot[page])v24LedgerLoot(b,v24SceneKey(row.id,'p'+page,o),o);scene.append(b);}}
 
 async function v24OpenLegacyEnemy(name){try{const cid=campaign.id;const z=v24Err(await db.from('master_zones').select('id').eq('campaign_id',cid).eq('name','Rifugio dei Non Morti').maybeSingle());if(!z)throw Error('Zona Rifugio non trovata');const e=v24Err(await db.from('master_enemies').select('*').eq('campaign_id',cid).eq('zone_id',z.id).eq('name',name).maybeSingle());if(!e)throw Error('Scheda non trovata: '+name);if(master&&campaign?.id===cid)gmModal(name,d=>gmEnemy(d,e,e.definition));}catch(e){alert(e.message);}}
+
+// V24.2: private, additive quest expansion. No quest dialogue is embedded in the public index.
+const V242_TARGETS={'s2-06':'petrus','s2-17':'rickert','s2-29':'mercante-borgo'};
+function v242ValidateSteps(steps){
+ if(!Array.isArray(steps)||!steps.length||steps.length>30)throw Error('Sottosezioni missione non valide');
+ const ids=new Set();let encounters=0,loot=0;
+ for(const s of steps){
+  if(!s||typeof s.id!=='string'||!/^[a-z0-9-]{1,40}$/.test(s.id)||ids.has(s.id))throw Error('ID sottosezione non valido o duplicato');ids.add(s.id);
+  for(const k of ['title','narr','dialog','roll','note'])if(typeof s[k]!=='string'||s[k].length>20000||(k==='title'&&!s[k].trim()))throw Error('Testo sottosezione non valido: '+k);
+  if(!Array.isArray(s.qa)||s.qa.length>50||s.qa.some(q=>!q||typeof q.q!=='string'||typeof q.a!=='string'||!q.q.trim()||!q.a.trim()||q.q.length>1000||q.a.length>20000))throw Error('Domande o risposte non valide');
+  if(typeof s.encounters!=='boolean'||typeof s.loot!=='boolean')throw Error('Collegamenti sottosezione non validi');
+  encounters+=Number(s.encounters);loot+=Number(s.loot);
+ }
+ if(encounters>1||loot>1)throw Error('Scontri e bottino devono avere una sola collocazione nella missione');
+ return steps;
+}
+function v242ValidatePack(pack){
+ if(!pack||pack.version!=='24.2-quests'||pack.session_number!==2||!Array.isArray(pack.quests)||pack.quests.length!==3)throw Error('Seleziona il pacchetto missioni V24.2');
+ const ids=new Set();for(const q of pack.quests){if(!q||!Object.hasOwn(V242_TARGETS,q.scene_id)||ids.has(q.scene_id)||q.merchant_key!==V242_TARGETS[q.scene_id]||typeof q.title!=='string'||!q.title.trim())throw Error('Missione non riconosciuta o duplicata');ids.add(q.scene_id);v242ValidateSteps(q.steps);}
+ return pack;
+}
+function v242Plan(def,pack){
+ v242ValidatePack(pack);
+ if(Number(def?.number)!==2||!Array.isArray(def.scenes_v23))throw Error('Sessione 2 strutturata non trovata: importa prima il pacchetto V24');
+ const arr=def.scenes_v23.slice(),added=[],skipped=[];
+ for(const q of pack.quests){const matches=arr.map((s,i)=>s.id===q.scene_id?i:-1).filter(i=>i>=0);if(matches.length!==1)throw Error('Scena mancante o duplicata: '+q.title);const i=matches[0],old=arr[i];if(old.merchant_key!==q.merchant_key)throw Error('Mercante della scena non corrispondente: '+q.title);
+  if(Object.hasOwn(old,'quest_steps_v242')){if(!Array.isArray(old.quest_steps_v242))throw Error('Sottosezioni esistenti non valide: '+q.title);skipped.push(old.title);continue;}
+  // Preserve all existing fields and stable IDs, including encounter and loot origins.
+  arr[i]={...old,quest_steps_v242:v24Clone(q.steps)};added.push(old.title);
+ }
+ return {definition:{...def,scenes_v23:arr},added,skipped};
+}
+function v242ImportQuests(row){
+ if(!master||!campaign||Number(row.definition?.number)!==2)return;
+ const cid=campaign.id,sid=row.id;
+ v24Dialog('Aggiorna solo le missioni · V24.2',d=>{
+  d.append(element('p','Seleziona missioni_mercanti_v24_2.json. Aggiunge le sottosezioni alle tre missioni esistenti, senza riscrivere i testi originali. Se una missione ha già le sottosezioni V24.2, viene lasciata invariata, comprese le modifiche successive. Non caricare il JSON su GitHub.'));
+  const file=document.createElement('input');file.type='file';file.accept='.json,application/json';d.append(file);
+  const status=element('p','');d.append(status);
+  v24Action(d,'Importa le tre missioni',async()=>{
+   if(!file.files[0])throw Error('Seleziona il JSON delle missioni');if(file.files[0].size>1000000)throw Error('File troppo grande');
+   const pack=v242ValidatePack(JSON.parse(await file.files[0].text()));
+   const fresh=await v24Fresh('master_sessions',sid,cid),plan=v242Plan(fresh.definition,pack);
+   if(!plan.added.length){status.textContent='Missioni già aggiornate. Nessuna modifica effettuata.';return;}
+   if(!confirm('Aggiungere le sottosezioni a: '+plan.added.join(', ')+'?'+(plan.skipped.length?' Già aggiornate, lasciate invariate: '+plan.skipped.join(', ')+'.':'')))return;
+   if(!master||campaign?.id!==cid)throw Error('Campagna cambiata');
+   await v24Patch('master_sessions',fresh,plan.definition);row.definition=fresh.definition;
+   d.close();if(master&&campaign?.id===cid)await openMasterPage('story');alert('Missioni aggiornate: '+plan.added.join(', ')+'.');
+  });
+ });
+}
+function v242EditStep(row,scene,step,after){
+ const cid=campaign.id;
+ v24Dialog('Modifica sottosezione · '+step.title,d=>{
+  const fields={};for(const [k,l] of [['title','Titolo'],['narr','Narrazione'],['dialog','Dialoghi'],['roll','Prove e tiri'],['note','Note Master']])fields[k]=v24Field(d,l,step[k],k==='title'?'text':'textarea');
+  const qa=v24Clone(step.qa),section=element('div',undefined,'gm-block gm-dialogue'),list=element('div');section.append(element('h4','Domande e risposte'),list);d.append(section);
+  function draw(){list.replaceChildren();qa.forEach((q,i)=>{const box=element('div',undefined,'v24-edit-row'),question=v24Field(box,'Domanda / situazione',q.q),answer=v24Field(box,'Risposta / reazione',q.a,'textarea');question.oninput=()=>q.q=question.value;answer.oninput=()=>q.a=answer.value;box.append(masterButton('Rimuovi',()=>{qa.splice(i,1);draw();}));list.append(box);});}
+  section.append(masterButton('Aggiungi domanda',()=>{qa.push({q:'',a:''});draw();}));draw();
+  d.append(element('small','Salva solo questa sottosezione. Scontri, bottino, rapporto e altre scene non vengono modificati.'));
+  v24Action(d,'Salva sottosezione',async()=>{
+   const fresh=await v24Fresh('master_sessions',row.id,cid),arr=fresh.definition.scenes_v23.slice(),i=arr.findIndex(s=>s.id===scene.id);if(i<0)throw Error('Scena non trovata');
+   const steps=arr[i].quest_steps_v242?.slice(),j=steps?.findIndex(s=>s.id===step.id);if(!steps||j<0)throw Error('Sottosezione non trovata');
+   if(v24Stable(steps[j])!==v24Stable(step))throw Error('Sottosezione modificata altrove: riaprila prima di salvare');
+   const next={...steps[j],...Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.value.trim()])),qa:qa.map(q=>({q:q.q.trim(),a:q.a.trim()}))};steps[j]=next;v242ValidateSteps(steps);
+   arr[i]={...arr[i],quest_steps_v242:steps};await v24Patch('master_sessions',fresh,{...fresh.definition,scenes_v23:arr});row.definition=fresh.definition;d.close();after(arr[i],step.id);
+  });
+ });
+}
+function v242QuestBlock(s,row,sceneEl,index){
+ // Reuse the original renderer and move the actual combat/loot DOM nodes, retaining their event handlers and stable instance keys.
+ const children=Array.from(sceneEl.children),combat=children.find(n=>n.classList.contains('gm-combat')&&n.querySelector('h4')?.textContent==='Scontri'),loot=children.find(n=>n.classList.contains('gm-loot')&&n.querySelector('h4')?.textContent==='Bottino');
+ const original=element('details',undefined,'v242-original');original.append(element('summary','Testi e impostazioni precedenti (conservati)'));
+ for(const n of children){if(n.tagName==='SUMMARY'||n.classList.contains('v24-scene-tools')||n===combat||n===loot||(n.tagName==='BUTTON'&&n.textContent==='Apri mercante'))continue;original.append(n);}
+ const body=element('div',undefined,'v242-quest');body.append(element('h3','Guida alla missione'),element('p','Apri le sottosezioni man mano che i giocatori procedono. I dialoghi sono adattamenti GDR riservati al Master.','v242-hint'));
+ const details=[];
+ for(const step of s.quest_steps_v242){const det=element('details',undefined,'v242-step');det.dataset.questStep=step.id;det.append(element('summary',step.title));const inner=element('div',undefined,'v242-step-body');det.append(inner);details.push(det);
+  const redraw=(next,id)=>{const opened=details.filter(x=>x.open).map(x=>x.dataset.questStep);v24SceneRender(sceneEl,next,row,index);sceneEl.open=true;for(const x of sceneEl.querySelectorAll('.v242-step'))if(opened.includes(x.dataset.questStep)||x.dataset.questStep===id)x.open=true;};
+  inner.append(masterButton('Modifica sottosezione',()=>v242EditStep(row,s,step,redraw)));
+  for(const [k,t,l] of [['narr','narrative','Da leggere ai giocatori'],['dialog','dialogue','Dialogo']])if(step[k])inner.append(gmBlock(l,step[k],t));
+  if(step.qa.length){const b=gmBlock('Domande e reazioni','Apri solo la risposta pertinente.','dialogue');for(const q of step.qa){const item=element('details',undefined,'v24-qa');item.append(element('summary',q.q),element('p',q.a));b.append(item);}inner.append(b);}
+  if(step.roll)inner.append(gmBlock('Prove e tiri',step.roll,'roll'));
+  if(step.note)inner.append(gmBlock('Note Master',step.note,'note'));
+  if(step.encounters&&combat)inner.append(combat);if(step.loot&&loot)inner.append(loot);
+  if(step.id==='reward'&&s.merchant_key)inner.append(masterButton('Apri mercante · rapporto e sconto',()=>v24OpenMerchants(s.merchant_key)));
+  body.append(det);
+ }
+ if(combat&&combat.parentNode===sceneEl)body.append(combat);if(loot&&loot.parentNode===sceneEl)body.append(loot);
+ const merchant=Array.from(sceneEl.children).find(n=>n.tagName==='BUTTON'&&n.textContent==='Apri mercante');sceneEl.insertBefore(body,merchant||null);sceneEl.insertBefore(original,merchant||null);
+}
+function v24SceneRender(sceneEl,s,row,index){v242OriginalSceneRender(sceneEl,s,row,index);if(Array.isArray(s.quest_steps_v242)&&s.quest_steps_v242.length)v242QuestBlock(s,row,sceneEl,index);}
 
 init();
 </script>
